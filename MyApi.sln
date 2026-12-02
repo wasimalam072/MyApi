@@ -2,11 +2,23 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.5.2.0
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi", "MyApi.csproj", "{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Presentation", "src/MyApi.Presentation/MyApi.Presentation.csproj", "{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Tests", "tests/MyApi.Tests/MyApi.Tests.csproj", "{83B8BFF2-717E-4CD3-AEA7-ED32CFFA9BB3}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.IntegrationTests", "tests/MyApi.IntegrationTests/MyApi.IntegrationTests.csproj", "{D0B7CDB3-C439-40E5-A18C-82AD7F59A235}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Domain", "src/MyApi.Domain/MyApi.Domain.csproj", "{AE240CBB-8244-5B78-A75D-61D79FD30FAD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Application", "src/MyApi.Application/MyApi.Application.csproj", "{1825D166-1734-5A2E-8519-6C09DF49945F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Infrastructure", "src/MyApi.Infrastructure/MyApi.Infrastructure.csproj", "{35F89CA2-9E31-5840-8782-451ABBA5D5C6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyApi.Persistence", "src/MyApi.Persistence/MyApi.Persistence.csproj", "{7D258F2F-062C-588C-AF20-AB2B5B1B1D98}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{370D50BE-5E7E-5A57-89C6-F40EF8449FBD}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EBF45BFF-D1FD-53B4-B928-20B5C8E0F478}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -14,6 +26,22 @@ Global
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AE240CBB-8244-5B78-A75D-61D79FD30FAD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AE240CBB-8244-5B78-A75D-61D79FD30FAD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AE240CBB-8244-5B78-A75D-61D79FD30FAD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AE240CBB-8244-5B78-A75D-61D79FD30FAD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1825D166-1734-5A2E-8519-6C09DF49945F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1825D166-1734-5A2E-8519-6C09DF49945F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1825D166-1734-5A2E-8519-6C09DF49945F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1825D166-1734-5A2E-8519-6C09DF49945F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{35F89CA2-9E31-5840-8782-451ABBA5D5C6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{35F89CA2-9E31-5840-8782-451ABBA5D5C6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{35F89CA2-9E31-5840-8782-451ABBA5D5C6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{35F89CA2-9E31-5840-8782-451ABBA5D5C6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7D258F2F-062C-588C-AF20-AB2B5B1B1D98}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7D258F2F-062C-588C-AF20-AB2B5B1B1D98}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7D258F2F-062C-588C-AF20-AB2B5B1B1D98}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7D258F2F-062C-588C-AF20-AB2B5B1B1D98}.Release|Any CPU.Build.0 = Release|Any CPU
 		{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -26,6 +54,15 @@ Global
 		{D0B7CDB3-C439-40E5-A18C-82AD7F59A235}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D0B7CDB3-C439-40E5-A18C-82AD7F59A235}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D0B7CDB3-C439-40E5-A18C-82AD7F59A235}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3F58CBAC-68AB-4F63-EB4F-57CA16CF5716} = {370D50BE-5E7E-5A57-89C6-F40EF8449FBD}
+		{83B8BFF2-717E-4CD3-AEA7-ED32CFFA9BB3} = {EBF45BFF-D1FD-53B4-B928-20B5C8E0F478}
+		{D0B7CDB3-C439-40E5-A18C-82AD7F59A235} = {EBF45BFF-D1FD-53B4-B928-20B5C8E0F478}
+		{AE240CBB-8244-5B78-A75D-61D79FD30FAD} = {370D50BE-5E7E-5A57-89C6-F40EF8449FBD}
+		{1825D166-1734-5A2E-8519-6C09DF49945F} = {370D50BE-5E7E-5A57-89C6-F40EF8449FBD}
+		{35F89CA2-9E31-5840-8782-451ABBA5D5C6} = {370D50BE-5E7E-5A57-89C6-F40EF8449FBD}
+		{7D258F2F-062C-588C-AF20-AB2B5B1B1D98} = {370D50BE-5E7E-5A57-89C6-F40EF8449FBD}
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

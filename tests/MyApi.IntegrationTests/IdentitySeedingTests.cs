@@ -1,10 +1,13 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MyApi.Common.Constants;
-using MyApi.Data.Seed;
-using MyApi.Models.Roles;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Persistence.Seed;
+using MyApi.Application.Contracts.Roles;
 
 namespace MyApi.IntegrationTests;
 
@@ -32,7 +35,7 @@ public sealed class IdentitySeedingTests
 
         var configuration = factory.Services.GetRequiredService<IConfiguration>();
         await IdentitySeeder.SeedAsync(factory.Services, configuration);
-        var catalog = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles"));
+        var catalog = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles/GetAvailableRoles"));
         Assert.Equal(new[] { Permissions.UsersCreate, Permissions.UsersDelete, Permissions.UsersUpdate, Permissions.UsersView },
             catalog.Single(role => role.Name == ApplicationRoles.Admin).Permissions);
         Assert.Equal(new[] { Permissions.UsersCreate, Permissions.UsersUpdate, Permissions.UsersView },

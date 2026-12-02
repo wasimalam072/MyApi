@@ -1,0 +1,13 @@
+global using System.Text;
+global using System.Security.Claims;
+global using System.IdentityModel.Tokens.Jwt;
+global using Microsoft.IdentityModel.Tokens;
+global using Microsoft.Extensions.Options;
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using MyApi.Domain.Entities;
+global using MyApi.Domain.Constants;
+global using MyApi.Application.Contracts;
+global using MyApi.Application.Abstractions.Authentication;
+global using MyApi.Infrastructure.Authentication;
+global using MyApi.Infrastructure.Configuration;

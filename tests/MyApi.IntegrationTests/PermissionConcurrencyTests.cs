@@ -1,10 +1,13 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using MyApi.Common.Constants;
-using MyApi.Models.Permissions;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Contracts.Permissions;
 
 namespace MyApi.IntegrationTests;
 

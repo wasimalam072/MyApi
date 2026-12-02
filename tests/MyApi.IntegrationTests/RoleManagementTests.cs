@@ -1,3 +1,5 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -5,10 +7,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using MyApi.Common.Constants;
-using MyApi.Models.Auth;
-using MyApi.Models.Permissions;
-using MyApi.Models.Roles;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Contracts.Auth;
+using MyApi.Application.Contracts.Permissions;
+using MyApi.Application.Contracts.Roles;
 
 namespace MyApi.IntegrationTests;
 
@@ -22,7 +25,7 @@ public sealed class RoleManagementTests
     {
         await using var factory = await PermissionApiFactory.StartAsync();
         using var admin = await factory.LoginAsync(factory.AdminEmail);
-        var original = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles"));
+        var original = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles/GetAvailableRoles"));
         Assert.Equal(Permissions.All.Order(), original.Single(role => role.Name == ApplicationRoles.Admin).Permissions.Order());
         Assert.Equal(new[] { Permissions.UsersCreate, Permissions.UsersUpdate, Permissions.UsersView },
             original.Single(role => role.Name == ApplicationRoles.Manager).Permissions);
@@ -42,14 +45,14 @@ public sealed class RoleManagementTests
         })
             Assert.True((await roles.AddClaimAsync(manager, claim)).Succeeded);
 
-        var granted = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles"));
+        var granted = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles/GetAvailableRoles"));
         Assert.Equal(new[] { Permissions.UsersCreate, Permissions.UsersUpdate, Permissions.UsersView },
             granted.Single(role => role.Name == ApplicationRoles.Manager).Permissions);
         Assert.Equal(new[] { Permissions.UsersUpdate, Permissions.UsersView },
             granted.Single(role => role.Name == ApplicationRoles.User).Permissions);
 
         Assert.True((await roles.RemoveClaimAsync(manager, new Claim(CustomClaimTypes.Permission, Permissions.UsersView))).Succeeded);
-        var revoked = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles"));
+        var revoked = await ApiAssert.Data<List<RoleDefinitionResponse>>(admin.GetAsync("/api/v1/roles/GetAvailableRoles"));
         Assert.Equal(new[] { Permissions.UsersCreate, Permissions.UsersUpdate }, revoked.Single(role => role.Name == ApplicationRoles.Manager).Permissions);
     }
 
@@ -60,14 +63,14 @@ public sealed class RoleManagementTests
         using var admin = await factory.LoginAsync(factory.AdminEmail);
         var appointed = await factory.RegisterAsync();
         using var manager = await factory.LoginAsync(appointed.Email);
-        await ApiAssert.Response<object>(manager.GetAsync("/api/v1/roles"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(manager.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Forbidden);
 
         var state = await ApiAssert.Data<UserRolesResponse>(admin.GetAsync(RolesUrl(appointed.UserId)));
         Assert.Equal(new[] { Permissions.UsersUpdate, Permissions.UsersView }, state.Permissions);
         var promoted = await SaveAsync(admin, state, " manager ", "MANAGER", " user ");
         Assert.Equal(new[] { ApplicationRoles.Manager, ApplicationRoles.User }, promoted.Roles);
         Assert.NotEqual(state.Version, promoted.Version);
-        var catalog = await ApiAssert.Data<List<RoleDefinitionResponse>>(manager.GetAsync("/api/v1/roles"));
+        var catalog = await ApiAssert.Data<List<RoleDefinitionResponse>>(manager.GetAsync("/api/v1/roles/GetAvailableRoles"));
         Assert.Equal(ApplicationRoles.All, catalog.Select(role => role.Name));
         var own = await ApiAssert.Data<UserRolesResponse>(manager.GetAsync("/api/v1/roles/GetMyRoles"));
         Assert.Equal(promoted.Roles, own.Roles);
@@ -91,7 +94,7 @@ public sealed class RoleManagementTests
         using var managerToken = await factory.LoginAsync(appointed.Email);
         var latest = await ApiAssert.Data<UserRolesResponse>(admin.GetAsync(RolesUrl(appointed.UserId)));
         await SaveAsync(admin, latest, ApplicationRoles.User);
-        await ApiAssert.Response<object>(managerToken.GetAsync("/api/v1/roles"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(managerToken.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Forbidden);
         await ApiAssert.Response<object>(manager.PutAsJsonAsync(UpdateRolesUrl(registered.UserId),
             new UpdateUserRolesRequest { Version = restored.Version, Roles = [] }), HttpStatusCode.Forbidden);
     }
@@ -147,7 +150,7 @@ public sealed class RoleManagementTests
         var own = await ApiAssert.Data<UserRolesResponse>(user.GetAsync("/api/v1/roles/GetMyRoles"));
         Assert.Equal(new[] { ApplicationRoles.User }, own.Roles);
         Assert.Equal(new[] { Permissions.UsersUpdate, Permissions.UsersView }, own.Permissions);
-        await ApiAssert.Response<object>(user.GetAsync("/api/v1/roles"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(user.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Forbidden);
         await ApiAssert.Response<object>(user.GetAsync(RolesUrl(registered.UserId)), HttpStatusCode.Forbidden);
         await ApiAssert.Response<object>(user.PutAsJsonAsync(UpdateRolesUrl(registered.UserId),
             new UpdateUserRolesRequest { Version = own.Version, Roles = [ApplicationRoles.Admin] }), HttpStatusCode.Forbidden);
@@ -178,7 +181,7 @@ public sealed class RoleManagementTests
         Assert.Equal(promoted.Permissions, ownRoles.Permissions);
         var current = await ApiAssert.Data<UserRolesResponse>(admin.GetAsync(RolesUrl(registered.UserId)));
         Assert.Equal(promoted.Permissions, current.Permissions);
-        await ApiAssert.Data<List<RoleDefinitionResponse>>(userToken.GetAsync("/api/v1/roles"));
+        await ApiAssert.Data<List<RoleDefinitionResponse>>(userToken.GetAsync("/api/v1/roles/GetAvailableRoles"));
 
         using var adminToken = await factory.LoginAsync(registered.Email);
         var demoted = await SaveAsync(admin, promoted, ApplicationRoles.User);
@@ -188,8 +191,8 @@ public sealed class RoleManagementTests
         var withoutRoles = await SaveAsync(admin, unchanged);
         Assert.Empty(withoutRoles.Roles);
         Assert.Empty(withoutRoles.Permissions);
-        await ApiAssert.Response<object>(userToken.GetAsync("/api/v1/roles"), HttpStatusCode.Forbidden);
-        await ApiAssert.Response<object>(adminToken.GetAsync("/api/v1/roles"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(userToken.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(adminToken.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Forbidden);
         var revoked = await ApiAssert.Data<UserPermissionsResponse>(adminToken.GetAsync("/api/v1/permissions/GetMyPermissions"));
         Assert.Empty(revoked.InheritedPermissions);
         Assert.Equal(new[] { Permissions.UsersView }, revoked.AssignedPermissions);
@@ -309,7 +312,7 @@ public sealed class RoleManagementTests
     {
         await using var factory = await PermissionApiFactory.StartAsync();
         using var anonymous = factory.Client();
-        await ApiAssert.Response<object>(anonymous.GetAsync("/api/v1/roles"), HttpStatusCode.Unauthorized);
+        await ApiAssert.Response<object>(anonymous.GetAsync("/api/v1/roles/GetAvailableRoles"), HttpStatusCode.Unauthorized);
         await ApiAssert.Response<object>(anonymous.GetAsync("/api/v1/roles/GetMyRoles"), HttpStatusCode.Unauthorized);
         await ApiAssert.Response<object>(anonymous.GetAsync(RolesUrl("target")), HttpStatusCode.Unauthorized);
         await ApiAssert.Response<object>(anonymous.PutAsJsonAsync(UpdateRolesUrl("target"),

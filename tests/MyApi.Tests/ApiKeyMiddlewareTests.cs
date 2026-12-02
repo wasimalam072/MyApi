@@ -1,9 +1,11 @@
+using MyApi.Application.Common;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using MyApi.Common.Constants;
-using MyApi.Infrastructure.Authentication;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Presentation.Authentication;
 
 namespace MyApi.Tests;
 

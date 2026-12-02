@@ -1,10 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Microsoft.AspNetCore.Identity;
+using MyApi.Application.Abstractions.Identity;
+using MyApi.Domain.Entities;
 using Microsoft.IdentityModel.Tokens;
-using MyApi.Common.Constants;
-using MyApi.Models.Auth;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Contracts.Auth;
 
 namespace MyApi.Tests;
 
@@ -57,10 +59,7 @@ public sealed class AuthServiceTests
     public async Task Failed_user_creation_returns_validation_details_without_assigning_roles()
     {
         using var context = new AuthTestContext();
-        context.Users.CreationResult = IdentityResult.Failed(new IdentityError
-        {
-            Code = "PasswordTooShort", Description = "Password is too short."
-        });
+        context.Users.CreationResult = IdentityOperationResult.Failed(new IdentityOperationError("PasswordTooShort", "Password is too short."));
         var response = await context.Service.RegisterAsync(Registration());
 
         Assert.Equal(400, response.StatusCode);
@@ -73,7 +72,7 @@ public sealed class AuthServiceTests
     public async Task Failed_role_assignment_deletes_the_newly_created_account()
     {
         using var context = new AuthTestContext();
-        context.Users.RoleResult = IdentityResult.Failed(new IdentityError { Code = "RoleFailure" });
+        context.Users.RoleResult = IdentityOperationResult.Failed(new IdentityOperationError("RoleFailure", "Role assignment failed."));
         var response = await context.Service.RegisterAsync(Registration());
 
         Assert.Equal(500, response.StatusCode);
@@ -88,7 +87,7 @@ public sealed class AuthServiceTests
         using var context = new AuthTestContext();
         var missing = await context.Service.LoginAsync(Login());
         context.Users.User = User();
-        context.SignIn.Result = SignInResult.Failed;
+        context.SignIn.Result = PasswordSignInResult.Failed;
         var invalid = await context.Service.LoginAsync(Login());
 
         Assert.Equal(401, invalid.StatusCode);
@@ -108,7 +107,7 @@ public sealed class AuthServiceTests
         using var context = new AuthTestContext();
         context.Users.User = User();
         context.Users.LockedOut = alreadyLocked;
-        context.SignIn.Result = SignInResult.LockedOut;
+        context.SignIn.Result = PasswordSignInResult.LockedOut;
         var response = await context.Service.LoginAsync(Login());
 
         Assert.Equal(423, response.StatusCode);
@@ -122,7 +121,7 @@ public sealed class AuthServiceTests
     {
         using var context = new AuthTestContext();
         context.Users.User = User();
-        context.SignIn.Result = SignInResult.NotAllowed;
+        context.SignIn.Result = PasswordSignInResult.NotAllowed;
         var response = await context.Service.LoginAsync(Login());
 
         Assert.Equal(401, response.StatusCode);
@@ -178,7 +177,7 @@ public sealed class AuthServiceTests
         Assert.Null(context.Users.CreatedUser);
     }
 
-    internal static ApplicationUser User() => new()
+    internal static User User() => new()
     {
         Id = "test-user", Email = "test@example.com", UserName = "test@example.com", FullName = "Test User"
     };

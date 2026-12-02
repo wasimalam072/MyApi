@@ -1,0 +1,10 @@
+global using Microsoft.AspNetCore.Identity;
+global using Microsoft.EntityFrameworkCore;
+global using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Configuration;
+global using MyApi.Domain.Constants;
+global using MyApi.Domain.Entities;
+global using MyApi.Persistence.Identity;
+global using MyApi.Application.Abstractions.Identity;
+global using MyApi.Application.Abstractions.Persistence;
