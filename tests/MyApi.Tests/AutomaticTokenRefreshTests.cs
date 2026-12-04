@@ -89,6 +89,7 @@ public sealed class AutomaticTokenRefreshTests
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
     public async Task Non_expiration_failures_are_never_retried(HttpStatusCode status)
     {
         using var scenario = new Scenario { OnApi = (_, _) => Task.FromResult(new HttpResponseMessage(status)) };
@@ -96,6 +97,43 @@ public sealed class AutomaticTokenRefreshTests
         using var response = await scenario.Client.Api.GetAsync("api/test");
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(0, scenario.RefreshCalls);
+        Assert.Equal(1, scenario.ApiCalls);
+        Assert.True(scenario.Client.IsAuthenticated);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Throttled_refresh_preserves_credentials_and_waits_for_Retry_After_before_another_attempt(bool httpDate)
+    {
+        var clock = new TestClock();
+        using var scenario = new Scenario(expiring: true, clock: clock);
+        scenario.OnRefresh = _ =>
+        {
+            var rejected = Failure(HttpStatusCode.TooManyRequests);
+            rejected.Headers.RetryAfter = httpDate
+                ? new RetryConditionHeaderValue(clock.GetUtcNow().AddSeconds(3))
+                : new RetryConditionHeaderValue(TimeSpan.FromSeconds(3));
+            return Task.FromResult(rejected);
+        };
+        await scenario.LoginAsync();
+        var first = await Assert.ThrowsAsync<RateLimitExceededException>(() => scenario.Client.Api.GetAsync("api/test"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, first.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(3), first.RetryAfter);
+        Assert.True(scenario.Client.IsAuthenticated);
+        Assert.Equal(1, scenario.RefreshCalls);
+        Assert.Equal(0, scenario.ApiCalls);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var waiting = await Assert.ThrowsAsync<RateLimitExceededException>(() => scenario.Client.Api.GetAsync("api/test"));
+        Assert.Equal(TimeSpan.FromSeconds(2), waiting.RetryAfter);
+        Assert.Equal(1, scenario.RefreshCalls);
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        scenario.OnRefresh = null;
+        using var response = await scenario.Client.Api.GetAsync("api/test");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, scenario.RefreshCalls);
         Assert.Equal(1, scenario.ApiCalls);
     }
 
@@ -246,7 +284,7 @@ public sealed class AutomaticTokenRefreshTests
         public int RefreshCalls;
         public int ApiCalls;
 
-        public Scenario(bool expiring = false, long maxBodyBytes = 1024)
+        public Scenario(bool expiring = false, long maxBodyBytes = 1024, TimeProvider? clock = null)
         {
             LoginTokens = Tokens("old", expiring);
             var transport = new StubHandler(async (request, cancellationToken) =>
@@ -277,7 +315,7 @@ public sealed class AutomaticTokenRefreshTests
                 return OnRefresh is null ? Success(Renewed) : await OnRefresh(cancellationToken);
             }));
             Client = new MyApiClient(transport, authentication,
-                new MyApiClientOptions { BaseAddress = new Uri("https://api.example/"), ApiKey = "test-api-key", MaxRetryBodyBytes = maxBodyBytes });
+                new MyApiClientOptions { BaseAddress = new Uri("https://api.example/"), ApiKey = "test-api-key", MaxRetryBodyBytes = maxBodyBytes }, clock);
         }
 
         public Task<ApiResponse<LoginResponse>> LoginAsync() => Client.LoginAsync(new LoginRequest { Email = "user@example.com", Password = "test" });
@@ -287,5 +325,12 @@ public sealed class AutomaticTokenRefreshTests
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan duration) => _now += duration;
     }
 }

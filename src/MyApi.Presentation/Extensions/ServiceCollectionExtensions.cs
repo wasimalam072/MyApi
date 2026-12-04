@@ -1,3 +1,5 @@
+using MyApi.Presentation.RateLimiting;
+
 namespace MyApi.Presentation.Extensions;
 
 /// <summary>
@@ -12,7 +14,10 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddControllers();
+        services.AddControllers(options => options.Filters.Add(
+            new ProducesResponseTypeAttribute(typeof(ApiResponse<object>), StatusCodes.Status429TooManyRequests)));
+
+        services.AddApiRateLimiting(configuration);
 
         services.AddApiExceptionHandling();
 

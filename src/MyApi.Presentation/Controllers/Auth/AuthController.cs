@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.RateLimiting;
+using MyApi.Presentation.RateLimiting;
+
 namespace MyApi.Presentation.Controllers.Auth;
 
 /// <summary>
@@ -29,6 +32,7 @@ public sealed class AuthController : ControllerBase
     /// </param>
     [AllowAnonymous]
     [HttpPost("[action]")]
+    [EnableRateLimiting(RateLimitPolicies.Authentication)]
     [ProducesResponseType(typeof(ApiResponse<RegisterResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
@@ -53,6 +57,7 @@ public sealed class AuthController : ControllerBase
     /// </param>
     [AllowAnonymous]
     [HttpPost("[action]")]
+    [EnableRateLimiting(RateLimitPolicies.Authentication)]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -68,6 +73,7 @@ public sealed class AuthController : ControllerBase
     /// <summary>Exchanges a single-use refresh token for a new token pair.</summary>
     [AllowAnonymous]
     [HttpPost("Refresh")]
+    [EnableRateLimiting(RateLimitPolicies.TokenRenewal)]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -80,6 +86,7 @@ public sealed class AuthController : ControllerBase
     /// <summary>Revokes the refresh-token family for this login session.</summary>
     [AllowAnonymous]
     [HttpPost("Revoke")]
+    [EnableRateLimiting(RateLimitPolicies.TokenRenewal)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Revoke([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)

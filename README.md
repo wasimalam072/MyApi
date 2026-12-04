@@ -4,6 +4,8 @@ ASP.NET Core 10 API organized into five projects. Open `MyApi.sln`; Solution Exp
 
 `src/MyApi.Client` is a separate reusable .NET client with automatic JWT renewal. See [authentication and automatic refresh](docs/authentication.md) for endpoints, token rotation, logout, client usage, and the required database migration.
 
+The API also has configurable [token-bucket rate limits](docs/rate-limiting.md), including tighter login and refresh budgets, `429` responses with `Retry-After`, and client handling that preserves throttled refresh sessions. Rate limiting requires no database migration.
+
 ## Project structure
 
 ```text
