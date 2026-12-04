@@ -26,14 +26,16 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection? _sqlite;
     private readonly string? _sqlServer;
     private readonly SaveChangesInterceptor? _interceptor;
+    private readonly IReadOnlyDictionary<string, string?>? _configuration;
     private bool _disposed;
     public string AdminEmail { get; } = $"admin-{Guid.NewGuid():N}@example.com";
     public string Password { get; } = $"Test-{Guid.NewGuid():N}-9!";
     public string ApiKey { get; } = Guid.NewGuid().ToString("N");
 
-    private PermissionApiFactory(SaveChangesInterceptor? interceptor)
+    private PermissionApiFactory(SaveChangesInterceptor? interceptor, IReadOnlyDictionary<string, string?>? configuration)
     {
         _interceptor = interceptor;
+        _configuration = configuration;
         string? configured = Environment.GetEnvironmentVariable("MYAPI_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(configured))
         {
@@ -48,9 +50,10 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
         }
     }
 
-    public static async Task<PermissionApiFactory> StartAsync(SaveChangesInterceptor? interceptor = null)
+    public static async Task<PermissionApiFactory> StartAsync(SaveChangesInterceptor? interceptor = null,
+        IReadOnlyDictionary<string, string?>? configuration = null)
     {
-        var factory = new PermissionApiFactory(interceptor);
+        var factory = new PermissionApiFactory(interceptor, configuration);
         try
         {
             if (factory._sqlite is not null) await factory._sqlite.OpenAsync();
@@ -85,10 +88,15 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
                 ["InitialAdmin:FullName"] = "Permission Test Administrator",
                 ["ApiKeyAuthentication:Key"] = ApiKey,
                 ["ApiKeyAuthentication:HeaderName"] = "ApiKey",
+                // Authorization scenarios must not exhaust unrelated request budgets.
+                // Rate-limit tests explicitly enable and configure the real middleware.
+                ["RateLimiting:Enabled"] = "false",
                 ["Serilog:MinimumLevel:Default"] = "Error",
                 ["Serilog:WriteTo:0:Name"] = "Console",
                 ["Serilog:WriteTo:1:Name"] = "Console"
             }));
+        if (_configuration is not null)
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(_configuration));
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<ApplicationDbContext>();

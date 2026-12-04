@@ -49,6 +49,7 @@ public static class ErrorCodes
 
     public static class General
     {
+        public const string RateLimitExceeded = "RATE_LIMIT_EXCEEDED";
         public const string InternalServerError = "ERR_INTERNAL_SERVER_ERROR";
         public const string BadRequest = "ERR_BAD_REQUEST";
         public const string NotFound = "ERR_NOT_FOUND";

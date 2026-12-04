@@ -16,6 +16,7 @@ public sealed class MyApiClient : IDisposable
     private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TokenSession? _session;
+    private DateTimeOffset? _refreshRetryAtUtc;
 
     public HttpClient Api { get; }
     public bool IsAuthenticated => Volatile.Read(ref _session) is not null;
@@ -52,6 +53,7 @@ public sealed class MyApiClient : IDisposable
             var response = await PostAsync<LoginResponse>("Login", request, cancellationToken);
             Volatile.Write(ref _session, response.Success && response.Data is not null
                 ? new TokenSession(response.Data, Guid.NewGuid()) : null);
+            _refreshRetryAtUtc = null;
             return response;
         }
         finally { _gate.Release(); }
@@ -74,6 +76,7 @@ public sealed class MyApiClient : IDisposable
         finally
         {
             Volatile.Write(ref _session, null);
+            _refreshRetryAtUtc = null;
             _gate.Release();
         }
     }
@@ -100,6 +103,9 @@ public sealed class MyApiClient : IDisposable
                 Volatile.Write(ref _session, null);
                 return null;
             }
+            DateTimeOffset now = _clock.GetUtcNow();
+            if (_refreshRetryAtUtc is { } retryAt && retryAt > now)
+                throw new RateLimitExceededException(retryAt - now);
 
             try
             {
@@ -114,7 +120,16 @@ public sealed class MyApiClient : IDisposable
                 var renewed = new TokenSession(response.Data ?? throw new InvalidOperationException(
                     "The token response contains no data."), current.LoginId);
                 Volatile.Write(ref _session, renewed);
+                _refreshRetryAtUtc = null;
                 return renewed;
+            }
+            catch (RateLimitExceededException exception)
+            {
+                // A 429 is rejected before rotation; the current credential is
+                // still usable. Suppress other waiting callers until Retry-After.
+                _refreshRetryAtUtc = _clock.GetUtcNow() +
+                    (exception.RetryAfter is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.FromSeconds(1));
+                throw;
             }
             catch
             {
@@ -135,6 +150,14 @@ public sealed class MyApiClient : IDisposable
         };
         request.Headers.Add(_options.ApiKeyHeaderName, _options.ApiKey);
         using var response = await _authentication.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            TimeSpan? retryAfter = response.Headers.RetryAfter?.Delta;
+            if (retryAfter is null && response.Headers.RetryAfter?.Date is { } date)
+                retryAfter = date - _clock.GetUtcNow();
+            if (retryAfter < TimeSpan.Zero) retryAfter = TimeSpan.Zero;
+            throw new RateLimitExceededException(retryAfter);
+        }
         var result = await response.Content.ReadFromJsonAsync<ApiResponse<T>>(cancellationToken);
         if (result is null || result.StatusCode != (int)response.StatusCode)
             throw new HttpRequestException("Unexpected authentication response.", null, response.StatusCode);

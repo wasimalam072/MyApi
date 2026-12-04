@@ -6,6 +6,8 @@ The API supports password login, JWT bearer authentication, role and permission 
 
 All endpoints require the configured API-key header (default: `ApiKey`). Authentication endpoints use `Cache-Control: no-store`.
 
+Requests are subject to [token-bucket rate limits](rate-limiting.md). Excess traffic receives `429` with `Retry-After` before authentication or token rotation occurs.
+
 | Endpoint | Request | Result |
 | --- | --- | --- |
 | `POST /api/v1/auth/register` | Existing registration fields | Creates an account with the `User` role; does not sign in |
@@ -95,6 +97,8 @@ await client.LogoutAsync();
 The client refreshes on demand when an access token is within 30 seconds of expiry. If the API returns `401` with a bearer `invalid_token` challenge, it refreshes and retries the original request **once**. It does not refresh for `403`, API-key failures, arbitrary server errors, or redirects. Method, body, headers, HTTP version, and request options are preserved on retry. Request bodies are buffered before the first send, up to `MaxRetryBodyBytes` (10 MiB by default); larger authenticated uploads fail before sending and require a separate upload strategy or an explicitly increased limit.
 
 A per-client semaphore coordinates concurrent refreshes. Requests rejected with the same old token reuse the first refresh result. A request that began under an earlier login cannot be replayed as a different login. An invalid/expired refresh clears local credentials. An ambiguous network failure or cancellation during renewal also clears them: the server may already have consumed the token. Sign in again; do not retry the old refresh credential. Logout clears local credentials even if remote revocation fails, and reports that failure to the caller.
+
+A throttled refresh is different: `RateLimitExceededException` preserves the session and exposes `RetryAfter`. The client suppresses further refresh calls until that deadline; a later application request can try again. Ordinary API `429` responses are returned directly, without automatic retries or token renewal.
 
 Keep **one client instance and DI scope per end-user login session**. Tokens are held in memory, not persisted across process restarts. The example keeps the scope alive from login to logout. Ordinary MVC request scopes do not persist sessions across requests; a multi-request or multi-instance application needs a separate protected per-user token store and distributed refresh coordination before using this design across those boundaries. Never register an authenticated client as a singleton shared by different users. Connection pooling belongs to `IHttpClientFactory`; credentials live outside its pooled handlers. Long-lived connections are recycled every two minutes.
 

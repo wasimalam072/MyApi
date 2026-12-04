@@ -10,7 +10,7 @@ public static class ApplicationBuilderExtensions
     ///
     /// Middleware order is important:
     /// exception handling comes first, followed by transport/security,
-    /// API-key protection, authentication, and authorization.
+    /// rate limiting, API-key protection, authentication, and authorization.
     /// </summary>
     public static WebApplication UseApiPipeline(
         this WebApplication app)
@@ -50,6 +50,11 @@ public static class ApplicationBuilderExtensions
             });
 
         app.UseHttpsRedirection();
+
+        // Resolve endpoint policies, then reject excess requests before API-key
+        // checks, JWT validation, Identity queries, and controller work.
+        app.UseRouting();
+        app.UseRateLimiter();
 
         // API-key validation happens before JWT authentication.
         // This protects even anonymous API endpoints such as login.
