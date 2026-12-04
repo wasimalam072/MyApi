@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -15,7 +12,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <ProjectReference Include="../../MyApi.csproj" />
+    <ProjectReference Include="../../src/MyApi.Presentation/MyApi.Presentation.csproj" />
+    <ProjectReference Include="../../src/MyApi.Client/MyApi.Client.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

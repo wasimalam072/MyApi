@@ -1,6 +1,7 @@
 using System.Security.Claims;
-using MyApi.Common.Constants;
-using MyApi.Features.Users;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Features.Users;
 
 namespace MyApi.Tests;
 
@@ -38,7 +39,7 @@ public sealed class PermissionServiceTests
     public async Task Profile_mapping_reuses_loaded_roles_when_resolving_permissions()
     {
         using var context = new AuthTestContext();
-        var mapper = new UserResponseMapper(context.Users, context.Permissions);
+        var mapper = new UserResponseMapper(context.Identity, context.Permissions);
         context.Users.RoleNames = [ApplicationRoles.User, "USER"];
         context.Users.Claims = [new Claim(CustomClaimTypes.Permission, Permissions.UsersView)];
         var response = await mapper.MapAsync(AuthServiceTests.User());

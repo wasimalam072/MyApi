@@ -37,7 +37,7 @@ All requests require the configured `ApiKey` header and
 
 | Method | URL | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/v1/roles` | Admin or Manager | List the three roles, their descriptions, and their permissions |
+| GET | `/api/v1/roles/GetAvailableRoles` | Admin or Manager | List the three roles, their descriptions, and their permissions |
 | GET | `/api/v1/roles/GetMyRoles` | Any authenticated user | Read your current roles, effective permissions, and version |
 | GET | `/api/v1/roles/GetUserRoles/{userId}` | Admin or Manager | Read a user's roles, effective permissions, and version |
 | PUT | `/api/v1/roles/UpdateUserRoles/{userId}` | Admin or Manager, subject to the hierarchy above | Replace the user's role memberships |

@@ -1,25 +1,26 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 using TestOptions = Microsoft.Extensions.Options.Options;
-using MyApi.Common.Constants;
-using MyApi.Configuration;
-using MyApi.Features.Auth;
-using MyApi.Features.Permissions;
+using MyApi.Application.Abstractions.Identity;
+using MyApi.Application.Features.Auth;
+using MyApi.Application.Features.Permissions;
+using MyApi.Domain.Constants;
+using MyApi.Domain.Entities;
 using MyApi.Infrastructure.Authentication;
-using MyApi.Models.Auth;
+using MyApi.Infrastructure.Configuration;
+using MyApi.Application.Abstractions.Persistence;
 
 namespace MyApi.Tests;
 
 internal sealed class AuthTestContext : IDisposable
 {
-    public TestUserManager Users { get; } = new();
-    public TestRoleManager Roles { get; } = new();
-    public TestSignInManager SignIn { get; }
+    public TestIdentityService Identity { get; } = new();
+    public TestUsers Users => Identity.Users;
+    public TestRoles Roles => Identity.Roles;
+    public TestSignIn SignIn => Identity.SignIn;
     public PermissionService Permissions { get; }
     public AuthService Service { get; }
+    public TestRefreshTokens RefreshTokens { get; } = new();
     public JwtSettings Jwt { get; } = new()
     {
         Key = "unit-test-signing-key-with-at-least-32-characters",
@@ -28,160 +29,145 @@ internal sealed class AuthTestContext : IDisposable
 
     public AuthTestContext()
     {
-        SignIn = new TestSignInManager(Users);
-        Permissions = new PermissionService(Users, Roles, NullLogger<PermissionService>.Instance);
-        Service = new AuthService(Users, SignIn, Roles,
-            new TokenService(TestOptions.Create(Jwt)), Permissions, NullLogger<AuthService>.Instance);
+        Permissions = new PermissionService(Identity, NullLogger<PermissionService>.Instance);
+        Service = new AuthService(Identity, new TokenService(TestOptions.Create(Jwt), TimeProvider.System),
+            Permissions, NullLogger<AuthService>.Instance, RefreshTokens, TimeProvider.System);
     }
 
-    public void Dispose()
+    public void Dispose() { }
+}
+
+internal sealed class TestRefreshTokens : IRefreshTokenRepository
+{
+    public List<RefreshToken> Tokens { get; } = [];
+
+    public Task<RefreshToken?> FindByHashAsync(string hash, CancellationToken cancellationToken) =>
+        Task.FromResult(Tokens.SingleOrDefault(token => token.TokenHash == hash));
+
+    public Task<bool> AddAsync(RefreshToken token, DateTime now, CancellationToken cancellationToken)
     {
-        Users.Dispose();
-        Roles.Dispose();
+        token.Id = Tokens.Count + 1;
+        Tokens.Add(token);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> TryRotateAsync(RefreshToken current, RefreshToken replacement, DateTime now, CancellationToken cancellationToken)
+    {
+        if (current.RevokedAtUtc is not null || current.ExpiresAtUtc <= now) return Task.FromResult(false);
+        current.RevokedAtUtc = now;
+        current.ReplacedByTokenHash = replacement.TokenHash;
+        return AddAsync(replacement, now, cancellationToken);
+    }
+
+    public Task RevokeFamilyAsync(string userId, Guid familyId, DateTime now, CancellationToken cancellationToken)
+    {
+        foreach (var token in Tokens.Where(token => token.UserId == userId && token.FamilyId == familyId))
+            token.RevokedAtUtc ??= now;
+        return Task.CompletedTask;
     }
 }
 
-internal sealed class TestUserManager : UserManager<ApplicationUser>
+// Application tests supply the identity port directly; no framework stores are needed.
+internal sealed class TestIdentityService : IUserIdentityService
 {
-    public ApplicationUser? User { get; set; }
-    public ApplicationUser? CreatedUser { get; private set; }
-    public ApplicationUser? DeletedUser { get; private set; }
-    public string? SearchedEmail { get; private set; }
-    public string? AssignedRole { get; private set; }
+    public TestUsers Users { get; } = new();
+    public TestRoles Roles { get; } = new();
+    public TestSignIn SignIn { get; } = new();
+
+    public Task<User?> FindByIdAsync(string userId) => Task.FromResult(Users.User);
+    public Task<User?> FindByEmailAsync(string email)
+    {
+        Users.SearchedEmail = email;
+        return Task.FromResult(Users.User);
+    }
+
+    public Task<IdentityOperationResult> CreateAsync(User user, string password)
+    {
+        Users.CreatedUser = user;
+        return Task.FromResult(Users.CreationResult);
+    }
+
+    public Task<IdentityOperationResult> AddToRoleAsync(User user, string role)
+    {
+        Users.AssignedRole = role;
+        return Task.FromResult(Users.RoleResult);
+    }
+
+    public Task<IdentityOperationResult> DeleteAsync(User user)
+    {
+        Users.DeletedUser = user;
+        return Task.FromResult(IdentityOperationResult.Success);
+    }
+
+    public Task<bool> RoleExistsAsync(string role) => Task.FromResult(Roles.DefaultRoleExists);
+    public Task<bool> IsLockedOutAsync(User user) => Task.FromResult(Users.LockedOut);
+    public Task<IList<string>> GetRolesAsync(User user)
+    {
+        Users.RoleQueries++;
+        return Task.FromResult(Users.RoleNames);
+    }
+
+    public Task<IList<Claim>> GetClaimsAsync(User user)
+    {
+        Users.ClaimQueries++;
+        return Task.FromResult(Users.Claims);
+    }
+
+    public Task<IList<Claim>?> GetRoleClaimsAsync(string roleName)
+    {
+        Roles.RoleQueries++;
+        Role? role = Roles.RolesByName.GetValueOrDefault(roleName);
+        if (role is null) return Task.FromResult<IList<Claim>?>(null);
+        Roles.ClaimQueries++;
+        return Task.FromResult<IList<Claim>?>(Roles.Claims[role.Id]);
+    }
+
+    public Task<PasswordSignInResult> CheckPasswordSignInAsync(User user, string password, bool lockoutOnFailure)
+    {
+        SignIn.Checks++;
+        SignIn.LockoutOnFailure = lockoutOnFailure;
+        return Task.FromResult(SignIn.Result);
+    }
+
+    public Task<List<User>> GetUsersAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<IdentityOperationResult> UpdateAsync(User user) => throw new NotSupportedException();
+}
+
+internal sealed class TestUsers
+{
+    public User? User { get; set; }
+    public User? CreatedUser { get; set; }
+    public User? DeletedUser { get; set; }
+    public string? SearchedEmail { get; set; }
+    public string? AssignedRole { get; set; }
     public bool LockedOut { get; set; }
-    public IdentityResult CreationResult { get; set; } = IdentityResult.Success;
-    public IdentityResult RoleResult { get; set; } = IdentityResult.Success;
+    public IdentityOperationResult CreationResult { get; set; } = IdentityOperationResult.Success;
+    public IdentityOperationResult RoleResult { get; set; } = IdentityOperationResult.Success;
     public IList<string> RoleNames { get; set; } = [ApplicationRoles.User];
     public IList<Claim> Claims { get; set; } = [];
-    public int RoleQueries { get; private set; }
-    public int ClaimQueries { get; private set; }
-
-    public TestUserManager() : base(
-        new UnusedUserStore(), TestOptions.Create(new IdentityOptions()), new PasswordHasher<ApplicationUser>(),
-        [], [], new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(), null!,
-        NullLogger<UserManager<ApplicationUser>>.Instance)
-    {
-    }
-
-    public override Task<ApplicationUser?> FindByEmailAsync(string email)
-    {
-        SearchedEmail = email;
-        return Task.FromResult(User);
-    }
-
-    public override Task<IdentityResult> CreateAsync(ApplicationUser user, string password)
-    {
-        CreatedUser = user;
-        return Task.FromResult(CreationResult);
-    }
-
-    public override Task<IdentityResult> AddToRoleAsync(ApplicationUser user, string role)
-    {
-        AssignedRole = role;
-        return Task.FromResult(RoleResult);
-    }
-
-    public override Task<IdentityResult> DeleteAsync(ApplicationUser user)
-    {
-        DeletedUser = user;
-        return Task.FromResult(IdentityResult.Success);
-    }
-
-    public override Task<bool> IsLockedOutAsync(ApplicationUser user) => Task.FromResult(LockedOut);
-
-    public override Task<IList<string>> GetRolesAsync(ApplicationUser user)
-    {
-        RoleQueries++;
-        return Task.FromResult(RoleNames);
-    }
-
-    public override Task<IList<Claim>> GetClaimsAsync(ApplicationUser user)
-    {
-        ClaimQueries++;
-        return Task.FromResult(Claims);
-    }
-
-    // Fail immediately if a test unexpectedly reaches persistence. Tests control
-    // Identity outcomes through the manager overrides above.
-    private sealed class UnusedUserStore : IUserStore<ApplicationUser>
-    {
-        public void Dispose() { }
-        public Task<string> GetUserIdAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetUserNameAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetUserNameAsync(ApplicationUser user, string? userName, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetNormalizedUserNameAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetNormalizedUserNameAsync(ApplicationUser user, string? normalizedName, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityResult> CreateAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityResult> UpdateAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityResult> DeleteAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ApplicationUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ApplicationUser?> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
+    public int RoleQueries { get; set; }
+    public int ClaimQueries { get; set; }
 }
 
-internal sealed class TestRoleManager : RoleManager<IdentityRole>
+internal sealed class TestRoles
 {
     public bool DefaultRoleExists { get; set; } = true;
-    public Dictionary<string, IdentityRole> RolesByName { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Role> RolesByName { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, IList<Claim>> Claims { get; } = new();
-    public int RoleQueries { get; private set; }
-    public int ClaimQueries { get; private set; }
+    public int RoleQueries { get; set; }
+    public int ClaimQueries { get; set; }
 
-    public TestRoleManager() : base(new UnusedRoleStore(), [], new UpperInvariantLookupNormalizer(),
-        new IdentityErrorDescriber(), NullLogger<RoleManager<IdentityRole>>.Instance)
+    public TestRoles()
     {
-        var role = new IdentityRole(ApplicationRoles.User);
+        var role = new Role("user-role", ApplicationRoles.User);
         RolesByName.Add(ApplicationRoles.User, role);
         Claims.Add(role.Id, []);
     }
-
-    public override Task<bool> RoleExistsAsync(string roleName) => Task.FromResult(DefaultRoleExists);
-
-    public override Task<IdentityRole?> FindByNameAsync(string roleName)
-    {
-        RoleQueries++;
-        return Task.FromResult(RolesByName.GetValueOrDefault(roleName));
-    }
-
-    public override Task<IList<Claim>> GetClaimsAsync(IdentityRole role)
-    {
-        ClaimQueries++;
-        return Task.FromResult(Claims[role.Id]);
-    }
-
-    private sealed class UnusedRoleStore : IRoleStore<IdentityRole>
-    {
-        public void Dispose() { }
-        public Task<IdentityResult> CreateAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityResult> UpdateAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityResult> DeleteAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string> GetRoleIdAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetRoleNameAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetRoleNameAsync(IdentityRole role, string? roleName, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetNormalizedRoleNameAsync(IdentityRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetNormalizedRoleNameAsync(IdentityRole role, string? normalizedName, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityRole?> FindByIdAsync(string roleId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityRole?> FindByNameAsync(string normalizedRoleName, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
 }
 
-internal sealed class TestSignInManager : SignInManager<ApplicationUser>
+internal sealed class TestSignIn
 {
-    public SignInResult Result { get; set; } = SignInResult.Success;
-    public int Checks { get; private set; }
-    public bool LockoutOnFailure { get; private set; }
-
-    public TestSignInManager(UserManager<ApplicationUser> users) : base(
-        users, new HttpContextAccessor(), new UserClaimsPrincipalFactory<ApplicationUser>(users, TestOptions.Create(new IdentityOptions())),
-        TestOptions.Create(new IdentityOptions()), NullLogger<SignInManager<ApplicationUser>>.Instance,
-        new AuthenticationSchemeProvider(TestOptions.Create(new AuthenticationOptions())), new DefaultUserConfirmation<ApplicationUser>())
-    {
-    }
-
-    public override Task<SignInResult> CheckPasswordSignInAsync(ApplicationUser user, string password, bool lockoutOnFailure)
-    {
-        Checks++;
-        LockoutOnFailure = lockoutOnFailure;
-        return Task.FromResult(Result);
-    }
+    public PasswordSignInResult Result { get; set; } = PasswordSignInResult.Success;
+    public int Checks { get; set; }
+    public bool LockoutOnFailure { get; set; }
 }

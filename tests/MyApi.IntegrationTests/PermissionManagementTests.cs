@@ -1,13 +1,16 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MyApi.Common.Constants;
-using MyApi.Models.Auth;
-using MyApi.Models.Permissions;
-using MyApi.Models.Users;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Contracts.Auth;
+using MyApi.Application.Contracts.Permissions;
+using MyApi.Application.Contracts.Users;
 
 namespace MyApi.IntegrationTests;
 
@@ -29,7 +32,7 @@ public sealed class PermissionManagementTests
         string url = PermissionsUrl(registered.UserId);
         string updatePermissionsUrl = UpdatePermissionsUrl(registered.UserId);
 
-        var catalog = await ApiAssert.Data<List<PermissionDefinitionResponse>>(actor.GetAsync("/api/v1/permissions"));
+        var catalog = await ApiAssert.Data<List<PermissionDefinitionResponse>>(actor.GetAsync("/api/v1/permissions/GetAvailablePermissions"));
         Assert.Equal(Permissions.All.Order(), catalog.Select(permission => permission.Name).Order());
         await ApiAssert.Response<object>(user.GetAsync(ListUsers), HttpStatusCode.Forbidden);
         var original = await ApiAssert.Data<UserPermissionsResponse>(actor.GetAsync(url));
@@ -78,7 +81,7 @@ public sealed class PermissionManagementTests
         var granted = await ApiAssert.Data<UserPermissionsResponse>(admin.PutAsJsonAsync(updatePermissionsUrl,
             new UpdateUserPermissionsRequest { Version = state.Version, Permissions = [Permissions.UsersUpdate, Permissions.UsersView] }));
 
-        await ApiAssert.Response<object>(user.GetAsync("/api/v1/permissions"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(user.GetAsync("/api/v1/permissions/GetAvailablePermissions"), HttpStatusCode.Forbidden);
         await ApiAssert.Response<object>(user.GetAsync(url), HttpStatusCode.Forbidden);
         await ApiAssert.Response<object>(user.PutAsJsonAsync(updatePermissionsUrl,
             new UpdateUserPermissionsRequest { Version = granted.Version, Permissions = [] }), HttpStatusCode.Forbidden);
@@ -205,9 +208,9 @@ public sealed class PermissionManagementTests
         var registered = await factory.RegisterAsync();
         await SetRoleAsync(factory, registered.UserId, ApplicationRoles.Manager, add: true);
         using var manager = await factory.LoginAsync(registered.Email);
-        await ApiAssert.Data<List<PermissionDefinitionResponse>>(manager.GetAsync("/api/v1/permissions"));
+        await ApiAssert.Data<List<PermissionDefinitionResponse>>(manager.GetAsync("/api/v1/permissions/GetAvailablePermissions"));
         await SetRoleAsync(factory, registered.UserId, ApplicationRoles.Manager, add: false);
-        await ApiAssert.Response<object>(manager.GetAsync("/api/v1/permissions"), HttpStatusCode.Forbidden);
+        await ApiAssert.Response<object>(manager.GetAsync("/api/v1/permissions/GetAvailablePermissions"), HttpStatusCode.Forbidden);
 
         using var admin = await factory.LoginAsync(factory.AdminEmail);
         await ApiAssert.Data<DeleteUserResponse>(admin.DeleteAsync($"/api/v1/adminusers/DeleteUser/{registered.UserId}"));

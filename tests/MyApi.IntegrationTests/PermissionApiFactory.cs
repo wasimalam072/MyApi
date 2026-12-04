@@ -1,3 +1,5 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -13,8 +15,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using MyApi.Data;
-using MyApi.Models.Auth;
+using MyApi.Persistence;
+using MyApi.Persistence.Seed;
+using MyApi.Application.Contracts.Auth;
 
 namespace MyApi.IntegrationTests;
 
@@ -26,7 +29,7 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
     private bool _disposed;
     public string AdminEmail { get; } = $"admin-{Guid.NewGuid():N}@example.com";
     public string Password { get; } = $"Test-{Guid.NewGuid():N}-9!";
-    private string ApiKey { get; } = Guid.NewGuid().ToString("N");
+    public string ApiKey { get; } = Guid.NewGuid().ToString("N");
 
     private PermissionApiFactory(SaveChangesInterceptor? interceptor)
     {
@@ -57,6 +60,7 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
                 else await database.Database.MigrateAsync();
             }
             using var client = factory.Client();
+            await IdentitySeeder.SeedAsync(factory.Services, factory.Services.GetRequiredService<IConfiguration>());
             return factory;
         }
         catch
@@ -72,6 +76,10 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=UnusedTestConfiguration;Integrated Security=true;TrustServerCertificate=true",
+                ["Jwt:Key"] = "integration-test-signing-key-with-at-least-32-characters",
+                ["Jwt:Issuer"] = "MyApi.IntegrationTests",
+                ["Jwt:Audience"] = "MyApi.IntegrationTests",
                 ["InitialAdmin:Email"] = AdminEmail,
                 ["InitialAdmin:Password"] = Password,
                 ["InitialAdmin:FullName"] = "Permission Test Administrator",

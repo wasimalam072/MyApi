@@ -1,3 +1,5 @@
+using MyApi.Application.Common;
+using MyApi.Persistence.Identity;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -5,11 +7,12 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MyApi.Common.Constants;
-using MyApi.Models.Auth;
-using MyApi.Models.Permissions;
-using MyApi.Models.Roles;
-using MyApi.Models.Users;
+using MyApi.Domain.Constants;
+using MyApi.Application.Constants;
+using MyApi.Application.Contracts.Auth;
+using MyApi.Application.Contracts.Permissions;
+using MyApi.Application.Contracts.Roles;
+using MyApi.Application.Contracts.Users;
 
 namespace MyApi.IntegrationTests;
 

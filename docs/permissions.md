@@ -17,7 +17,7 @@ need `Authorization: Bearer <access-token>`.
 
 | Method | URL | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/v1/permissions` | Admin or Manager | List assignable names and descriptions |
+| GET | `/api/v1/permissions/GetAvailablePermissions` | Admin or Manager | List assignable names and descriptions |
 | GET | `/api/v1/permissions/GetUserPermissions/{userId}` | Admin or Manager | Read a user's grants, role permissions, and version |
 | PUT | `/api/v1/permissions/UpdateUserPermissions/{userId}` | Admin or Manager | Replace the user's direct grants |
 | GET | `/api/v1/permissions/GetMyPermissions` | Any authenticated user | Read the caller's current permissions |
