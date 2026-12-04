@@ -1,10 +1,11 @@
 namespace MyApi.Presentation.Controllers.Auth;
 
 /// <summary>
-/// Handles user authentication and account registration.
+/// Handles account registration, login, token renewal, and logout.
 /// </summary>
 [ApiController]
 [Produces("application/json")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ApiVersion(VersionValue.Version_1)]
 [Route("api/v{version:apiVersion}/[controller]")]
 public sealed class AuthController : ControllerBase
@@ -41,7 +42,7 @@ public sealed class AuthController : ControllerBase
 
     /// <summary>
     /// Authenticates a registered user and returns
-    /// an access token when authentication succeeds.
+    /// an access/refresh token pair when authentication succeeds.
     /// </summary>
     /// <param name="request">
     /// User login credentials.
@@ -61,6 +62,29 @@ public sealed class AuthController : ControllerBase
     {
         ApiResponse<LoginResponse> response = await _authService.LoginAsync(request, cancellationToken);
 
+        return StatusCode(response.StatusCode, response);
+    }
+
+    /// <summary>Exchanges a single-use refresh token for a new token pair.</summary>
+    [AllowAnonymous]
+    [HttpPost("Refresh")]
+    [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)
+    {
+        ApiResponse<LoginResponse> response = await _authService.RefreshAsync(request, cancellationToken);
+        return StatusCode(response.StatusCode, response);
+    }
+
+    /// <summary>Revokes the refresh-token family for this login session.</summary>
+    [AllowAnonymous]
+    [HttpPost("Revoke")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Revoke([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)
+    {
+        ApiResponse<object> response = await _authService.RevokeAsync(request, cancellationToken);
         return StatusCode(response.StatusCode, response);
     }
 }

@@ -8,6 +8,7 @@ using MyApi.Domain.Constants;
 using MyApi.Domain.Entities;
 using MyApi.Infrastructure.Authentication;
 using MyApi.Infrastructure.Configuration;
+using MyApi.Application.Abstractions.Persistence;
 
 namespace MyApi.Tests;
 
@@ -19,6 +20,7 @@ internal sealed class AuthTestContext : IDisposable
     public TestSignIn SignIn => Identity.SignIn;
     public PermissionService Permissions { get; }
     public AuthService Service { get; }
+    public TestRefreshTokens RefreshTokens { get; } = new();
     public JwtSettings Jwt { get; } = new()
     {
         Key = "unit-test-signing-key-with-at-least-32-characters",
@@ -28,11 +30,41 @@ internal sealed class AuthTestContext : IDisposable
     public AuthTestContext()
     {
         Permissions = new PermissionService(Identity, NullLogger<PermissionService>.Instance);
-        Service = new AuthService(Identity, new TokenService(TestOptions.Create(Jwt)),
-            Permissions, NullLogger<AuthService>.Instance);
+        Service = new AuthService(Identity, new TokenService(TestOptions.Create(Jwt), TimeProvider.System),
+            Permissions, NullLogger<AuthService>.Instance, RefreshTokens, TimeProvider.System);
     }
 
     public void Dispose() { }
+}
+
+internal sealed class TestRefreshTokens : IRefreshTokenRepository
+{
+    public List<RefreshToken> Tokens { get; } = [];
+
+    public Task<RefreshToken?> FindByHashAsync(string hash, CancellationToken cancellationToken) =>
+        Task.FromResult(Tokens.SingleOrDefault(token => token.TokenHash == hash));
+
+    public Task<bool> AddAsync(RefreshToken token, DateTime now, CancellationToken cancellationToken)
+    {
+        token.Id = Tokens.Count + 1;
+        Tokens.Add(token);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> TryRotateAsync(RefreshToken current, RefreshToken replacement, DateTime now, CancellationToken cancellationToken)
+    {
+        if (current.RevokedAtUtc is not null || current.ExpiresAtUtc <= now) return Task.FromResult(false);
+        current.RevokedAtUtc = now;
+        current.ReplacedByTokenHash = replacement.TokenHash;
+        return AddAsync(replacement, now, cancellationToken);
+    }
+
+    public Task RevokeFamilyAsync(string userId, Guid familyId, DateTime now, CancellationToken cancellationToken)
+    {
+        foreach (var token in Tokens.Where(token => token.UserId == userId && token.FamilyId == familyId))
+            token.RevokedAtUtc ??= now;
+        return Task.CompletedTask;
+    }
 }
 
 // Application tests supply the identity port directly; no framework stores are needed.

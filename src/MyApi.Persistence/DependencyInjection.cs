@@ -12,6 +12,7 @@ public static class DependencyInjection
         services.AddIdentityConfiguration();
         services.AddScoped<IUserIdentityService, UserIdentityService>();
         services.AddScoped<IUserAuthorizationRepository, UserAuthorizationRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         return services;
     }
 

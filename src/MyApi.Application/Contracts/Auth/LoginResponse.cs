@@ -34,6 +34,12 @@ public sealed class LoginResponse
     [JsonPropertyName("accessTokenExpiresAtUtc")]
     public DateTime AccessTokenExpiresAtUtc { get; init; }
 
+    [JsonPropertyName("refreshToken")]
+    public string RefreshToken { get; init; } = string.Empty;
+
+    [JsonPropertyName("refreshTokenExpiresAtUtc")]
+    public DateTime RefreshTokenExpiresAtUtc { get; init; }
+
 
     [JsonPropertyName("roles")]
     public IReadOnlyList<string> Roles { get; init; }

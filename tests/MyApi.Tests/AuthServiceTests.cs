@@ -162,6 +162,12 @@ public sealed class AuthServiceTests
         Assert.Equal(1, context.Users.RoleQueries);
         Assert.Equal(1, context.Users.ClaimQueries);
         Assert.Equal(1, context.Roles.ClaimQueries);
+        var stored = Assert.Single(context.RefreshTokens.Tokens);
+        Assert.NotEqual(response.Data.RefreshToken, stored.TokenHash);
+        Assert.Equal(64, stored.TokenHash.Length);
+        Assert.Equal(86, response.Data.RefreshToken.Length);
+        Assert.Equal(response.Data.RefreshTokenExpiresAtUtc, stored.ExpiresAtUtc);
+        Assert.Equal(context.Users.User.SecurityStamp, stored.SecurityStamp);
     }
 
     [Fact]
@@ -179,7 +185,8 @@ public sealed class AuthServiceTests
 
     internal static User User() => new()
     {
-        Id = "test-user", Email = "test@example.com", UserName = "test@example.com", FullName = "Test User"
+        Id = "test-user", Email = "test@example.com", UserName = "test@example.com", FullName = "Test User",
+        SecurityStamp = "test-security-stamp"
     };
 
     private static LoginRequest Login() => new() { Email = " TEST@EXAMPLE.COM ", Password = "Password123!" };

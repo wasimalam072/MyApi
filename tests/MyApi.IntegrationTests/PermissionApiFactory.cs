@@ -29,7 +29,7 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
     private bool _disposed;
     public string AdminEmail { get; } = $"admin-{Guid.NewGuid():N}@example.com";
     public string Password { get; } = $"Test-{Guid.NewGuid():N}-9!";
-    private string ApiKey { get; } = Guid.NewGuid().ToString("N");
+    public string ApiKey { get; } = Guid.NewGuid().ToString("N");
 
     private PermissionApiFactory(SaveChangesInterceptor? interceptor)
     {

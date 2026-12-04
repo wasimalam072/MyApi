@@ -26,6 +26,12 @@ public sealed class CurrentUserAuthorization(
             return;
         }
 
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            context.Fail("The account is locked.");
+            return;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         IList<string> roles = await userManager.GetRolesAsync(user);
         IReadOnlyList<string> permissions = await permissionService.GetEffectivePermissionsAsync(

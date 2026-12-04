@@ -126,6 +126,9 @@ public static class ServiceCollectionExtensions
                                         jwtSettings.Key)),
 
                             ValidateLifetime = true,
+                            RequireExpirationTime = true,
+                            RequireSignedTokens = true,
+                            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
 
                             ClockSkew =
                                 TimeSpan.Zero,
@@ -147,6 +150,8 @@ public static class ServiceCollectionExtensions
                                 async context =>
                                 {
                                     context.HandleResponse();
+                                    context.Response.Headers.WWWAuthenticate = context.AuthenticateFailure is null
+                                        ? "Bearer" : "Bearer error=\"invalid_token\"";
 
                                     string traceId =
                                         Activity.Current?.Id

@@ -42,6 +42,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                     token =>
                         token.Id);
 
+                entity.HasIndex(token => new { token.UserId, token.FamilyId });
+
                 entity.HasIndex(
                         token =>
                             token.TokenHash)

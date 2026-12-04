@@ -1,10 +1,54 @@
-@MyApi_HostAddress = http://localhost:5093
+@MyApi_HostAddress = https://localhost:7142
 @ApiKey = replace-with-configured-api-key
 @AdminToken = replace-with-admin-access-token
 @ManagerToken = replace-with-manager-access-token
 @UserToken = replace-with-user-access-token
 @UserId = replace-with-target-user-id
 @UserVersion = replace-with-data.version-from-get
+@Email = replace-with-registered-email
+@Password = replace-with-password
+@RefreshToken = replace-with-latest-data.refreshToken
+
+### Register an ordinary User account
+POST {{MyApi_HostAddress}}/api/v1/auth/register
+ApiKey: {{ApiKey}}
+Content-Type: application/json
+
+{
+  "fullName": "Example User",
+  "email": "{{Email}}",
+  "phoneNumber": "+15555550100",
+  "password": "{{Password}}",
+  "confirmPassword": "{{Password}}"
+}
+
+### Login. Copy data.accessToken and data.refreshToken into the variables above.
+POST {{MyApi_HostAddress}}/api/v1/auth/login
+ApiKey: {{ApiKey}}
+Content-Type: application/json
+
+{
+  "email": "{{Email}}",
+  "password": "{{Password}}"
+}
+
+### Refresh without an access token. Save BOTH new tokens; never reuse the old refresh token.
+POST {{MyApi_HostAddress}}/api/v1/auth/refresh
+ApiKey: {{ApiKey}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{RefreshToken}}"
+}
+
+### Logout this login session. The access JWT expires independently.
+POST {{MyApi_HostAddress}}/api/v1/auth/revoke
+ApiKey: {{ApiKey}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{RefreshToken}}"
+}
 
 ### List supported roles and their permissions (Admin or Manager)
 GET {{MyApi_HostAddress}}/api/v1/roles

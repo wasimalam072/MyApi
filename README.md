@@ -2,12 +2,15 @@
 
 ASP.NET Core 10 API organized into five projects. Open `MyApi.sln`; Solution Explorer groups the five layer projects under `src` and the test projects under `tests`. The startup project is `src/MyApi.Presentation`.
 
+`src/MyApi.Client` is a separate reusable .NET client with automatic JWT renewal. See [authentication and automatic refresh](docs/authentication.md) for endpoints, token rotation, logout, client usage, and the required database migration.
+
 ## Project structure
 
 ```text
 MyApi.sln
 Directory.Build.props
 src/
+  MyApi.Client/            Per-user .NET client with automatic token refresh
   MyApi.Application/
     Abstractions/          Identity, token, and repository interfaces
     Common/                Shared response envelope
@@ -56,6 +59,7 @@ docs/
 | Infrastructure | Application | JWT signing and configuration; future external integrations belong here |
 | Persistence | Application | SQL Server, EF Core, Identity storage, migrations, and transactions |
 | Presentation | Application, Infrastructure, Persistence | HTTP endpoints and startup registration of each layer |
+| Client | Application | Reusable .NET client, per-session tokens, automatic renewal and one request retry |
 
 Application services depend on `IUserIdentityService`, `IUserAuthorizationRepository`, and `ITokenService`. They do not access EF Core, Identity managers, or HTTP contexts. `Domain.Entities.User` contains account data for workflows; `Persistence.Identity.ApplicationUser` contains the Identity storage fields. The persistence adapter maps between them.
 
@@ -112,6 +116,6 @@ dotnet ef migrations add YourChange \
   -- --environment Development
 ```
 
-The existing `20260902095119_InitialSetup` migration ID and database schema are preserved. This reorganization requires no new migration or database reset.
+The existing `20260902095119_InitialSetup` migration is preserved. Apply the additional `20261204082347_AddRefreshTokenFamilies` migration for refresh-token rotation; it preserves existing accounts and roles and requires no database reset.
 
 See [roles](docs/roles.md) and [permissions](docs/permissions.md) for endpoint behavior. HTTP routes, response shapes, authentication policies, and role limits are unchanged.

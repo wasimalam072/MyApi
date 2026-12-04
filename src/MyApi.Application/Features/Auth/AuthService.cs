@@ -1,7 +1,7 @@
 namespace MyApi.Application.Features.Auth;
 
 /// <summary>
-/// Orchestrates registration and login through the identity and token contracts.
+/// Orchestrates registration, login, token renewal, and session revocation.
 /// </summary>
 public sealed class AuthService : IAuthService
 {
@@ -10,17 +10,23 @@ public sealed class AuthService : IAuthService
     private readonly ITokenService _tokenService;
     private readonly IPermissionService _permissionService;
     private readonly ILogger<AuthService> _logger;
+    private readonly IRefreshTokenRepository _refreshTokens;
+    private readonly TimeProvider _clock;
 
     public AuthService(
         IUserIdentityService identityService,
         ITokenService tokenService,
         IPermissionService permissionService,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger,
+        IRefreshTokenRepository refreshTokens,
+        TimeProvider clock)
     {
         _identityService = identityService;
         _tokenService = tokenService;
         _permissionService = permissionService;
         _logger = logger;
+        _refreshTokens = refreshTokens;
+        _clock = clock;
     }
 
     public async Task<ApiResponse<RegisterResponse>> RegisterAsync(
@@ -170,25 +176,110 @@ public sealed class AuthService : IAuthService
 
         cancellationToken.ThrowIfCancellationRequested();
         TokenResult token = _tokenService.CreateAccessToken(user, roles, permissions);
-        var response = new LoginResponse
+        RefreshTokenResult refresh = _tokenService.CreateRefreshToken();
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
+        var stored = new RefreshToken
         {
-            UserId = user.Id,
-            FullName = user.FullName,
-            Email = user.Email ?? string.Empty,
-            PhoneNumber = user.PhoneNumber,
-            EmailConfirmed = user.EmailConfirmed,
-            PhoneNumberConfirmed = user.PhoneNumberConfirmed,
-            AccessToken = token.AccessToken,
-            AccessTokenExpiresAtUtc = token.ExpiresAtUtc,
-            Roles = roles,
-            Permissions = permissions
+            TokenHash = refresh.TokenHash, UserId = user.Id, FamilyId = Guid.NewGuid(),
+            SecurityStamp = user.SecurityStamp ?? string.Empty,
+            CreatedAtUtc = now, ExpiresAtUtc = refresh.ExpiresAtUtc
         };
+        if (!await _refreshTokens.AddAsync(stored, now, cancellationToken))
+            return InvalidLoginResponse(traceId);
+
+        LoginResponse response = CreateTokenResponse(user, roles, permissions, token, refresh.Token, stored.ExpiresAtUtc);
 
         _logger.LogInformation("Login completed. UserId={UserId} TraceId={TraceId}", user.Id, traceId);
 
         return ApiResponse<LoginResponse>.CreateSuccess(
             (int)HttpStatusCode.OK, "Login successful.", response, traceId);
     }
+
+    public async Task<ApiResponse<LoginResponse>> RefreshAsync(
+        RefreshTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        string traceId = CreateTraceId();
+        if (!ValidRefreshToken(request.RefreshToken)) return InvalidRefreshResponse(traceId);
+
+        RefreshToken? current = await _refreshTokens.FindByHashAsync(
+            _tokenService.HashRefreshToken(request.RefreshToken), cancellationToken);
+        if (current is null) return InvalidRefreshResponse(traceId);
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
+
+        if (current.RevokedAtUtc.HasValue)
+        {
+            // Reusing a consumed credential compromises the entire login session.
+            await _refreshTokens.RevokeFamilyAsync(current.UserId, current.FamilyId, now, cancellationToken);
+            _logger.LogWarning("Refresh token reuse rejected. UserId={UserId} TraceId={TraceId}", current.UserId, traceId);
+            return InvalidRefreshResponse(traceId);
+        }
+        if (current.ExpiresAtUtc <= now) return InvalidRefreshResponse(traceId);
+
+        User? user = await _identityService.FindByIdAsync(current.UserId);
+        if (user is null || user.SecurityStamp != current.SecurityStamp || await _identityService.IsLockedOutAsync(user))
+        {
+            await _refreshTokens.RevokeFamilyAsync(current.UserId, current.FamilyId, now, cancellationToken);
+            return InvalidRefreshResponse(traceId);
+        }
+
+        IReadOnlyList<string> roles = NormalizeRoles(await _identityService.GetRolesAsync(user));
+        IReadOnlyList<string> permissions = await _permissionService.GetEffectivePermissionsAsync(user, roles, cancellationToken);
+        TokenResult access = _tokenService.CreateAccessToken(user, roles, permissions);
+        RefreshTokenResult refresh = _tokenService.CreateRefreshToken();
+        var replacement = new RefreshToken
+        {
+            TokenHash = refresh.TokenHash, UserId = user.Id, FamilyId = current.FamilyId,
+            SecurityStamp = current.SecurityStamp, CreatedAtUtc = now,
+            // Rotation cannot extend a session indefinitely; sign in again at this deadline.
+            ExpiresAtUtc = current.ExpiresAtUtc
+        };
+        if (!await _refreshTokens.TryRotateAsync(current, replacement, now, cancellationToken))
+        {
+            await _refreshTokens.RevokeFamilyAsync(current.UserId, current.FamilyId, now, cancellationToken);
+            return InvalidRefreshResponse(traceId);
+        }
+
+        return ApiResponse<LoginResponse>.CreateSuccess(200, "Tokens renewed.",
+            CreateTokenResponse(user, roles, permissions, access, refresh.Token, replacement.ExpiresAtUtc), traceId);
+    }
+
+    public async Task<ApiResponse<object>> RevokeAsync(
+        RefreshTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (ValidRefreshToken(request.RefreshToken))
+        {
+            RefreshToken? current = await _refreshTokens.FindByHashAsync(
+                _tokenService.HashRefreshToken(request.RefreshToken), cancellationToken);
+            if (current is not null)
+                await _refreshTokens.RevokeFamilyAsync(current.UserId, current.FamilyId,
+                    _clock.GetUtcNow().UtcDateTime, cancellationToken);
+        }
+        // Possession of the refresh token authorizes revocation, even after access-token expiry.
+        // Return the same result for unknown and already-revoked credentials.
+        return ApiResponse<object>.CreateSuccess(200, "Session signed out.", null, CreateTraceId());
+    }
+
+    private static bool ValidRefreshToken(string? token) =>
+        !string.IsNullOrWhiteSpace(token) && token.Length is >= 32 and <= 256;
+
+    private static ApiResponse<LoginResponse> InvalidRefreshResponse(string traceId) =>
+        ApiResponse<LoginResponse>.CreateFailure(401, "The refresh token is invalid or expired. Please sign in again.",
+            ErrorCodes.Authentication.InvalidRefreshToken, traceId);
+
+    private static LoginResponse CreateTokenResponse(User user, IReadOnlyList<string> roles,
+        IReadOnlyList<string> permissions, TokenResult access, string refreshToken, DateTime refreshExpiresAtUtc) => new()
+    {
+        UserId = user.Id, FullName = user.FullName, Email = user.Email ?? string.Empty,
+        PhoneNumber = user.PhoneNumber, EmailConfirmed = user.EmailConfirmed,
+        PhoneNumberConfirmed = user.PhoneNumberConfirmed,
+        AccessToken = access.AccessToken, AccessTokenExpiresAtUtc = access.ExpiresAtUtc,
+        RefreshToken = refreshToken, RefreshTokenExpiresAtUtc = refreshExpiresAtUtc,
+        Roles = roles, Permissions = permissions
+    };
 
     private async Task RollbackRegistrationAsync(User user, string traceId)
     {

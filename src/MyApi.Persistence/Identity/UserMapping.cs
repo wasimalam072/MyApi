@@ -11,6 +11,7 @@ internal static class UserMapping
         PhoneNumber = account.PhoneNumber,
         EmailConfirmed = account.EmailConfirmed,
         PhoneNumberConfirmed = account.PhoneNumberConfirmed,
-        ConcurrencyStamp = account.ConcurrencyStamp
+        ConcurrencyStamp = account.ConcurrencyStamp,
+        SecurityStamp = account.SecurityStamp
     };
 }

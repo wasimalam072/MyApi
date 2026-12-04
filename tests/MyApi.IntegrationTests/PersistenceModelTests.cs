@@ -14,7 +14,8 @@ public sealed class PersistenceModelTests
             .Options;
         using var database = new ApplicationDbContext(options);
 
-        Assert.Equal("20260902095119_InitialSetup", Assert.Single(database.Database.GetMigrations()));
+        Assert.Equal(new[] { "20260902095119_InitialSetup", "20261204082347_AddRefreshTokenFamilies" },
+            database.Database.GetMigrations());
         Assert.False(database.Database.HasPendingModelChanges());
     }
 }

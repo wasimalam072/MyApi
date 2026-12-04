@@ -13,6 +13,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="../../src/MyApi.Presentation/MyApi.Presentation.csproj" />
+    <ProjectReference Include="../../src/MyApi.Client/MyApi.Client.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

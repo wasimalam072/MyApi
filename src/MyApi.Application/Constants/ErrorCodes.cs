@@ -19,6 +19,7 @@ public static class ErrorCodes
         public const string RoleAssignmentFailed = "AUTH_ROLE_ASSIGNMENT_FAILED";
         public const string InvalidApiKey = "INVALID_API_KEY";
         public const string Unauthorized = "UNAUTHORIZED";
+        public const string InvalidRefreshToken = "AUTH_INVALID_REFRESH_TOKEN";
     }
 
     public static class Users

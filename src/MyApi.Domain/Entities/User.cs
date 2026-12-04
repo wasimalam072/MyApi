@@ -11,4 +11,5 @@ public sealed class User
     public bool EmailConfirmed { get; set; }
     public bool PhoneNumberConfirmed { get; set; }
     public string? ConcurrencyStamp { get; set; }
+    public string? SecurityStamp { get; set; }
 }
