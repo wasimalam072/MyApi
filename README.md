@@ -6,7 +6,11 @@ ASP.NET Core 10 API organized into five projects. Open `MyApi.sln`; Solution Exp
 
 The API also has configurable [token-bucket rate limits](docs/rate-limiting.md), including tighter login and refresh budgets, `429` responses with `Retry-After`, and client handling that preserves throttled refresh sessions. Rate limiting requires no database migration.
 
+See [logging and method lifetimes](docs/logging.md) for method start/finish logs, exceptions, cancellation, correlation IDs, log files, and environment-specific log levels.
+
 ## Project structure
+
+See the [project and folder guide](docs/project-structure.md) for each folder's purpose, project dependencies, request flow, and guidance on where to add new code.
 
 ```text
 MyApi.sln
@@ -15,7 +19,7 @@ src/
   MyApi.Client/            Per-user .NET client with automatic token refresh
   MyApi.Application/
     Abstractions/          Identity, token, and repository interfaces
-    Common/                Shared response envelope
+    Common/                Shared response envelope and operation logging
     Constants/             Application error codes
     Contracts/             Request and response DTOs
     Features/              Authentication, users, roles, and permission workflows
@@ -28,7 +32,8 @@ src/
     Authorization/         HTTP authorization failure handling
     Controllers/           Versioned HTTP endpoints
     Extensions/            Presentation registration and request pipeline
-    Middleware/            Global exception handling
+    Middleware/            Request logging and global exception handling
+    Filters/               Controller action logging
     Versioning/            API versions and versioning errors
     Properties/            Launch profiles
     Program.cs             Composition root
@@ -41,6 +46,7 @@ src/
   MyApi.Persistence/
     Identity/              Persisted Identity accounts and identity service adapter
     Repositories/          EF queries and atomic authorization updates
+    Logging/               Identity and repository logging decorators
     Migrations/            Existing migrations and model snapshot
     Seed/                  Role, permission, and administrator seeding
     ApplicationDbContext.cs
@@ -88,6 +94,8 @@ Configuration moved with the host into `src/MyApi.Presentation`. Existing config
 - `InitialAdmin`: optional initial administrator settings used by the seeder.
 
 Environment variables use double underscores, such as `ConnectionStrings__DefaultConnection` and `Jwt__Key`. Configure a reachable SQL Server and apply migrations before starting in Development. Development startup seeds roles, permissions, and the optional initial administrator before listening. Other environments require an explicit provisioning step for identity data.
+
+Authentication uses validated `IOptions<JwtSettings>` and `IOptions<ApiKeySettings>`. Development keys merge with shared settings, and JWT signing and validation use the same options. See [authentication configuration](docs/authentication.md#configuration-with-the-options-pattern) for binding, validation, and restart behavior.
 
 The integration suite uses an isolated SQLite database with its own configuration and seeding by default. Set `MYAPI_TEST_SQLSERVER` to run it against temporary SQL Server databases and enable the two concurrent-write tests; that connection needs permission to create and drop test databases. The tests also verify layer dependencies and migration/model compatibility without connecting to SQL Server.
 

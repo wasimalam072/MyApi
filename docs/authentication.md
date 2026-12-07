@@ -2,6 +2,50 @@
 
 The API supports password login, JWT bearer authentication, role and permission checks, rotating refresh tokens, and logout. `src/MyApi.Client` supplies a reusable .NET client that renews tokens while making API calls.
 
+## Configuration with the Options pattern
+
+The authentication code uses typed options rather than reading individual keys from `IConfiguration`. The configuration classes map directly to these JSON sections:
+
+| JSON section | Options class | Consumers |
+| --- | --- | --- |
+| `Jwt` | [JwtSettings](../src/MyApi.Infrastructure/Configuration/JwtSettings.cs) | `TokenService` signs tokens; `ConfigureJwtBearerOptions` configures their validation |
+| `ApiKeyAuthentication` | [ApiKeySettings](../src/MyApi.Presentation/Authentication/ApiKeySettings.cs) | `ApiKeyMiddleware` checks the configured request header |
+
+Your `appsettings.Development.json` can supply just the two keys:
+
+```json
+{
+  "Jwt": {
+    "Key": "use-a-long-secret-key-with-at-least-32-characters"
+  },
+  "ApiKeyAuthentication": {
+    "Key": "YOUR-DEVELOPMENT-API-KEY"
+  }
+}
+```
+
+These are sample values. Configure real secrets through your deployment's secret provider or environment variables (`Jwt__Key` and `ApiKeyAuthentication__Key`). Options binding does not encrypt settings.
+
+ASP.NET Core merges these sections with `appsettings.json`, where this project defines `Jwt:Issuer`, `Jwt:Audience`, token lifetimes, and `ApiKeyAuthentication:HeaderName`. The Development file is loaded when the environment is `Development`, including the supplied F5 launch profiles. Environment variables can override the merged values.
+
+`AddInfrastructure` registers and validates `JwtSettings`; `AddPresentation` does the same for `ApiKeySettings`. Both use `ValidateOnStart()`. Startup rejects missing/short JWT keys, missing issuer/audience, invalid token lifetimes, and missing API keys/header names. The JWT key must contain at least 32 characters, access-token lifetime must be 1–60 minutes, and refresh-token lifetime must be 1–90 days.
+
+Consumers request only the settings they use. For example, the token service receives them through its constructor:
+
+```csharp
+public TokenService(IOptions<JwtSettings> options, TimeProvider clock)
+{
+    _settings = options.Value;
+    // The existing implementation builds signing credentials from _settings.Key.
+}
+```
+
+[ConfigureJwtBearerOptions](../src/MyApi.Presentation/Authentication/ConfigureJwtBearerOptions.cs) also receives `IOptions<JwtSettings>`, so signing and validation use the same validated settings. It configures only the named `Bearer` scheme and preserves the existing authorization refresh and `401` response behavior. Configuration access remains in the registration methods that bind the sections.
+
+This project intentionally uses `IOptions<T>` for these security settings: values remain fixed for the host lifetime. **Restart the API after changing JWT or API-key settings.** `IOptionsSnapshot<T>` recomputes scoped settings on later requests, while `IOptionsMonitor<T>` supports reload notifications; switching authentication keys to either requires a coordinated key-rotation design. The framework's named `IOptionsMonitor<JwtBearerOptions>` still obtains its values from the shared `IOptions<JwtSettings>`.
+
+Reference: [Microsoft's Options pattern documentation](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0). The implementation follows the typed-options approach from the referenced [Options Pattern video](https://www.youtube.com/watch?v=-ANBMnLx9-8).
+
 ## API endpoints
 
 All endpoints require the configured API-key header (default: `ApiKey`). Authentication endpoints use `Cache-Control: no-store`.

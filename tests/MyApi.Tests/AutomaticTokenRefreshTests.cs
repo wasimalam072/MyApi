@@ -155,7 +155,8 @@ public sealed class AutomaticTokenRefreshTests
     [Fact]
     public async Task Ambiguous_network_failure_clears_credentials_instead_of_reusing_a_consumed_token()
     {
-        using var scenario = new Scenario(expiring: true)
+        var logger = new CollectingLogger<MyApiClient>();
+        using var scenario = new Scenario(expiring: true, logger: logger)
         {
             OnRefresh = _ => throw new HttpRequestException("Simulated connection loss")
         };
@@ -164,13 +165,16 @@ public sealed class AutomaticTokenRefreshTests
         Assert.False(scenario.Client.IsAuthenticated);
         Assert.Equal(1, scenario.RefreshCalls);
         Assert.Equal(0, scenario.ApiCalls);
+        Assert.Single(logger.Entries, entry => entry.Exception is not null);
+        Assert.Equal("Faulted", logger.Entries.Last().Properties["Outcome"]);
     }
 
     [Fact]
     public async Task Cancelled_refresh_clears_the_session_and_does_not_send_the_protected_request()
     {
         var started = Signal();
-        using var scenario = new Scenario(expiring: true)
+        var logger = new CollectingLogger<MyApiClient>();
+        using var scenario = new Scenario(expiring: true, logger: logger)
         {
             OnRefresh = async cancellationToken =>
             {
@@ -187,6 +191,8 @@ public sealed class AutomaticTokenRefreshTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
         Assert.False(scenario.Client.IsAuthenticated);
         Assert.Equal(0, scenario.ApiCalls);
+        Assert.Equal("Cancelled", logger.Entries.Last().Properties["Outcome"]);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Event == "OperationFaulted");
     }
 
     [Fact]
@@ -219,12 +225,18 @@ public sealed class AutomaticTokenRefreshTests
     [Fact]
     public async Task Logout_uses_the_latest_refresh_token_and_clears_session_state()
     {
-        using var scenario = new Scenario(expiring: true);
+        var logger = new CollectingLogger<MyApiClient>();
+        using var scenario = new Scenario(expiring: true, logger: logger);
         await scenario.LoginAsync();
         using var response = await scenario.Client.Api.GetAsync("api/test");
         await scenario.Client.LogoutAsync();
         Assert.Equal(scenario.Renewed.RefreshToken, scenario.RevokedToken);
         Assert.False(scenario.Client.IsAuthenticated);
+        Assert.Contains(logger.Entries, entry => entry.Event == "OperationStarted" && Equals(entry.Properties["Operation"], "MyApiClient.RefreshAsync"));
+        Assert.Equal(logger.Entries.Count(entry => entry.Event == "OperationStarted"), logger.Entries.Count(entry => entry.Event == "OperationFinished"));
+        string logs = string.Join('\n', logger.Entries.Select(entry => entry.Message + string.Join(',', entry.Properties.Values)));
+        foreach (string secret in new[] { "test-api-key", "user@example.com", "old-access", "old-refresh", "new-access", "new-refresh" })
+            Assert.DoesNotContain(secret, logs);
     }
 
     [Fact]
@@ -284,7 +296,8 @@ public sealed class AutomaticTokenRefreshTests
         public int RefreshCalls;
         public int ApiCalls;
 
-        public Scenario(bool expiring = false, long maxBodyBytes = 1024, TimeProvider? clock = null)
+        public Scenario(bool expiring = false, long maxBodyBytes = 1024, TimeProvider? clock = null,
+            CollectingLogger<MyApiClient>? logger = null)
         {
             LoginTokens = Tokens("old", expiring);
             var transport = new StubHandler(async (request, cancellationToken) =>
@@ -315,7 +328,7 @@ public sealed class AutomaticTokenRefreshTests
                 return OnRefresh is null ? Success(Renewed) : await OnRefresh(cancellationToken);
             }));
             Client = new MyApiClient(transport, authentication,
-                new MyApiClientOptions { BaseAddress = new Uri("https://api.example/"), ApiKey = "test-api-key", MaxRetryBodyBytes = maxBodyBytes }, clock);
+                new MyApiClientOptions { BaseAddress = new Uri("https://api.example/"), ApiKey = "test-api-key", MaxRetryBodyBytes = maxBodyBytes }, clock, logger);
         }
 
         public Task<ApiResponse<LoginResponse>> LoginAsync() => Client.LoginAsync(new LoginRequest { Email = "user@example.com", Password = "test" });

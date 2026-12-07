@@ -1,4 +1,5 @@
 using MyApi.Persistence.Repositories;
+using MyApi.Persistence.Logging;
 
 namespace MyApi.Persistence;
 
@@ -10,9 +11,12 @@ public static class DependencyInjection
             options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("DefaultConnection was not configured.")));
         services.AddIdentityConfiguration();
-        services.AddScoped<IUserIdentityService, UserIdentityService>();
-        services.AddScoped<IUserAuthorizationRepository, UserAuthorizationRepository>();
-        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<UserIdentityService>();
+        services.AddScoped<IUserIdentityService, LoggedUserIdentityService>();
+        services.AddScoped<UserAuthorizationRepository>();
+        services.AddScoped<IUserAuthorizationRepository, LoggedUserAuthorizationRepository>();
+        services.AddScoped<RefreshTokenRepository>();
+        services.AddScoped<IRefreshTokenRepository, LoggedRefreshTokenRepository>();
         return services;
     }
 

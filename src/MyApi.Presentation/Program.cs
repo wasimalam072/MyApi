@@ -1,50 +1,46 @@
-var builder =
-    WebApplication.CreateBuilder(args);
-
-builder.Host.UseSerilog(
-    (context, services, configuration) =>
-    {
-        configuration
-            .ReadFrom.Configuration(
-                context.Configuration)
-            .ReadFrom.Services(services)
-            .Enrich.FromLogContext();
-    });
-
-builder.Services
-    .AddApplication()
-    .AddInfrastructure(builder.Configuration)
-    .AddPersistence(builder.Configuration)
-    .AddPresentation(builder.Configuration);
-
-var app = builder.Build();
-
-app.UseApiPipeline();
+// Available even if configuration or dependency-injection construction fails.
+await using var startupLogger = new LoggerConfiguration().WriteTo.Console().CreateLogger();
+WebApplication? app = null;
 
 try
 {
-    Log.Information("Starting MyApi in {Environment}", app.Environment.EnvironmentName);
+    var builder = WebApplication.CreateBuilder(args);
+    builder.Host.UseSerilog((context, services, configuration) => configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext(), preserveStaticLogger: true);
+
+    builder.Services
+        .AddApplication()
+        .AddInfrastructure(builder.Configuration)
+        .AddPersistence(builder.Configuration)
+        .AddPresentation(builder.Configuration);
+
+    app = builder.Build();
+    app.UseApiPipeline();
+    app.Logger.LogInformation("Starting MyApi in {Environment}", app.Environment.EnvironmentName);
 
     if (app.Environment.IsDevelopment())
     {
-        Log.Information("Running Development identity seeding.");
-
         await IdentitySeeder.SeedAsync(
             app.Services,
             app.Configuration);
-
-        Log.Information("Identity initialization completed.");
     }
 
-    await app.RunAsync();
+    // Dispose in finally so failures can still be logged before sinks are flushed.
+    await app.StartAsync();
+    await app.WaitForShutdownAsync();
 }
-catch (Exception exception)
+catch (Exception exception) when (exception is not HostAbortedException)
 {
-    Log.Fatal(exception, "MyApi terminated unexpectedly.");
+    if (app is null) startupLogger.Fatal(exception, "MyApi failed before host initialization.");
+    else app.Logger.LogCritical(exception, "MyApi terminated unexpectedly.");
+    throw;
 }
 finally
 {
-    await Log.CloseAndFlushAsync();
+    // Each host owns its logger; parallel test hosts cannot replace/close each other's sinks.
+    if (app is not null) await app.DisposeAsync();
 }
 
 // Lets integration tests host the real application.

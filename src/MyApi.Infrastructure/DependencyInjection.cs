@@ -6,6 +6,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        // Bind once at the composition boundary. Consumers receive validated IOptions<JwtSettings>.
         services.AddOptions<JwtSettings>().Bind(configuration.GetSection(JwtSettings.SectionName))
             .Validate(settings => !string.IsNullOrWhiteSpace(settings.Key) && settings.Key.Length >= 32,
                 "JWT signing key must contain at least 32 characters.")
@@ -17,7 +18,8 @@ public static class DependencyInjection
                 "Refresh-token expiration must be between 1 and 90 days.")
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
-        services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<TokenService>();
+        services.AddScoped<ITokenService, LoggedTokenService>();
         return services;
     }
 }
