@@ -14,6 +14,8 @@ See the [project and folder guide](docs/project-structure.md) for each folder's 
 
 ```text
 MyApi.sln
+Makefile
+.config/dotnet-tools.json   Pinned EF Core CLI tool
 Directory.Build.props
 src/
   MyApi.Client/            Per-user .NET client with automatic token refresh
@@ -77,6 +79,63 @@ The existing `ApiResponse<T>` JSON envelope and numeric status codes remain in A
 
 ## Build, test, and run
 
+The root [Makefile](Makefile) automates the common commands:
+
+```sh
+make build
+make run
+make debug
+make add-migration MIGRATION=AddYourChange
+make update
+```
+
+`make` alone builds the solution. `run`, `add-migration`, and `update` build first, so they use current code. NuGet packages restore automatically during the build. Migration commands also restore the repository's EF Core CLI tool, pinned to `10.0.10` to match its EF Core packages. `add-migrations` is an alias for `add-migration`.
+
+| Command | Result |
+| --- | --- |
+| `make build` | Builds all projects in `MyApi.sln`. |
+| `make run` | Builds, runs HTTPS, then opens Swagger in Google Chrome once the API is listening; stop with Ctrl+C. |
+| `make run PROFILE=http` | Runs HTTP and opens Swagger in Google Chrome once ready. |
+| `make run OPEN_BROWSER=0` | Runs the API without opening a browser, for terminals or CI. |
+| `make debug` | Builds and runs with Debug symbols and Swagger; attach VS Code to the printed API process ID for breakpoints. |
+| `make debug PROFILE=http` | Uses the HTTP profile for the same debug workflow. |
+| `make run-debug` | Alias for `make debug`. |
+| `make add-migration MIGRATION=AddYourChange` | Creates migration files under `src/MyApi.Persistence/Migrations`; it does not update the database. |
+| `make update` | Applies pending migrations to the database selected by the configured connection string. |
+| `make restore` | Restores NuGet packages and the local EF Core tool. |
+| `make test` | Builds and runs the solution's tests. |
+| `make help` | Lists commands and defaults. |
+
+Run Make from the repository root. Defaults are `CONFIGURATION=Debug`, `APP_ENVIRONMENT=Development`, and `PROFILE=https`. Override them on the command line, for example:
+
+```sh
+make build CONFIGURATION=Release
+make update APP_ENVIRONMENT=QA
+make run PROFILE=http APP_ENVIRONMENT=Development
+```
+
+`make run` uses [scripts/RunWithSwagger.cs](scripts/RunWithSwagger.cs), a .NET 10 file-based launcher. It reads the selected profile's URLs from `launchSettings.json`, forwards API logs to the terminal, and opens Chrome once after that API process reports readiness. The HTTPS profile opens `https://localhost:7142/swagger`; HTTP opens `http://localhost:5094/swagger`. A startup failure does not open the browser. Ctrl+C stops the launcher and API.
+
+Google Chrome must be installed. The launcher finds standard Chrome installations on macOS and Windows, or `google-chrome` / `google-chrome-stable` on Linux's PATH. For a custom installation, pass the executable path, for example `make run CHROME_PATH="/path/to/chrome"`. If Chrome cannot open, the API keeps running and prints the Swagger URL. HTTPS requires a trusted development certificate (`dotnet dev-certs https --trust`).
+
+If a profile's port is already occupied, choose your own listening URL: `make run URLS=https://localhost:7142` starts only HTTPS, or `make run PROFILE=http URLS=http://localhost:5095` uses another HTTP port. Swagger opens at the overridden address. The launcher applies the profile's environment variables and runs the built API assembly directly, allowing Ctrl+C to stop that API process reliably.
+
+The Makefile's browser launch is separate from VS Code's `serverReadyAction`. Direct `dotnet run` retains its normal terminal behavior; use `make run` to open Chrome automatically.
+
+`update` means **EF Core database update**, not a NuGet package upgrade. It applies all pending migrations using `ConnectionStrings:DefaultConnection` from the selected environment and any overriding environment variables. Review generated migrations before applying them. Running the API in Development also requires the database to be available for identity seeding. No migrations are created or applied by `make build` or `make run`.
+
+**Windows setup with Chocolatey:** [Chocolatey](https://chocolatey.org/) installs developer tools at the operating-system level. After [installing Chocolatey](https://docs.chocolatey.org/en-us/choco/setup/), run these commands in an elevated PowerShell terminal:
+
+```powershell
+choco install make dotnet-10.0-sdk -y
+```
+
+This uses Chocolatey's [GNU Make package](https://community.chocolatey.org/packages/make) and [.NET 10 SDK package](https://community.chocolatey.org/packages/dotnet-10.0-sdk). Open a new terminal after installation, change to the repository root, and run `make help`. Chocolatey is not an application NuGet dependency and does not belong in a `.csproj` file.
+
+On macOS, use GNU Make supplied by the Xcode Command Line Tools (`xcode-select --install` when missing) and the .NET 10 SDK. On Linux, install GNU Make and the .NET 10 SDK using your distribution's package instructions. The recipes use the `dotnet` CLI and do not require Bash-specific scripts.
+
+You can also run the underlying .NET commands directly:
+
 Run these commands from the directory containing `MyApi.sln`:
 
 ```sh
@@ -101,6 +160,10 @@ The integration suite uses an isolated SQLite database with its own configuratio
 
 ## Run and debug with Swagger
 
+To start from Make, run `make debug` (or `make run-debug`). It forces `CONFIGURATION=Debug` and supports the same profile, URL, browser, and environment options as `make run`. In VS Code's **Run and Debug**, select **Attach to API (make debug)**, press **F5**, and choose the process matching the printed **API process ID** (`MyApi.Presentation.dll`). Set breakpoints and send requests through Swagger. Make runs the API; attaching VS Code activates breakpoint debugging. Stop the API with Ctrl+C in its terminal after detaching. To debug startup code, use one of the launch configurations below, which starts the API with the debugger already attached.
+
+If debugging fails with **address already in use** on port `5094` or `7142`, an API instance may already be running from Make. Stop the failed debug session, select **Attach to API (make debug)**, and attach to the existing API process ID. The **API + Swagger** configurations launch a new process, so stop the Make command with Ctrl+C before using either of them. Both HTTP and HTTPS profiles use port `5094`; the HTTPS profile also uses `7142`.
+
 Open `MyApi` in VS Code and install the recommended C# Dev Kit extension. In **Run and Debug**, select **API + Swagger (HTTPS)** and press **F5**. VS Code builds the host and its dependencies, starts the API, and opens `https://localhost:7142/swagger` when the server is ready. Use **Ctrl+F5** to run without debugging.
 
 **API + Swagger (HTTP)** opens `http://localhost:5094/swagger`. Swagger is served by the API process. The HTTPS profile needs a trusted development certificate; run `dotnet dev-certs https --trust` if needed. Stop one profile before starting the other because they share the HTTP port.
@@ -114,12 +177,14 @@ Launch profiles enable `Microsoft.Hosting.Lifetime` information logs so the debu
 Migrations belong to Persistence; Presentation supplies startup configuration:
 
 ```sh
-dotnet ef database update \
+dotnet tool restore
+
+dotnet tool run dotnet-ef -- database update \
   --project src/MyApi.Persistence \
   --startup-project src/MyApi.Presentation \
   -- --environment Development
 
-dotnet ef migrations add YourChange \
+dotnet tool run dotnet-ef -- migrations add YourChange \
   --project src/MyApi.Persistence \
   --startup-project src/MyApi.Presentation \
   --output-dir Migrations \
