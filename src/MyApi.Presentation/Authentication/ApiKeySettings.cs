@@ -2,6 +2,7 @@ namespace MyApi.Presentation.Authentication;
 
 /// <summary>
 /// Configuration used to validate API-key requests.
+/// Bound and validated during registration; consumed through IOptions&lt;ApiKeySettings&gt;.
 /// </summary>
 public sealed class ApiKeySettings
 {

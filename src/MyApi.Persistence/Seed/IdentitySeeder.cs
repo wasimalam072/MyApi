@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using MyApi.Application.Common.Logging;
+
 namespace MyApi.Persistence.Seed;
 
 /// <summary>
@@ -5,7 +8,12 @@ namespace MyApi.Persistence.Seed;
 /// </summary>
 public static class IdentitySeeder
 {
-    public static async Task SeedAsync(
+    public static Task SeedAsync(IServiceProvider serviceProvider, IConfiguration configuration) =>
+        OperationLog.RunAsync(serviceProvider.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("MyApi.Persistence.Seed.IdentitySeeder"), "IdentitySeeder.SeedAsync",
+            () => SeedCoreAsync(serviceProvider, configuration));
+
+    private static async Task SeedCoreAsync(
         IServiceProvider serviceProvider,
         IConfiguration configuration)
     {

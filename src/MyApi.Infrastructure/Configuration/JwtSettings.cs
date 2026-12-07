@@ -1,5 +1,10 @@
 namespace MyApi.Infrastructure.Configuration;
 
+/// <summary>
+/// Binds the merged Jwt configuration section. Common values come from appsettings.json;
+/// environment-specific files and secret providers can override individual properties.
+/// Both token creation and bearer validation consume IOptions&lt;JwtSettings&gt;.
+/// </summary>
 public sealed class JwtSettings
 {
     public const string SectionName = "Jwt";

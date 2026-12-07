@@ -1,11 +1,18 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.Extensions.Logging;
+using MyApi.Application.Common.Logging;
 
 namespace MyApi.Client;
 
-internal sealed class AutomaticTokenRefreshHandler(MyApiClient client, MyApiClientOptions options) : DelegatingHandler
+internal sealed class AutomaticTokenRefreshHandler(MyApiClient client, MyApiClientOptions options,
+    ILogger<MyApiClient> logger) : DelegatingHandler
 {
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync(logger, "AutomaticTokenRefreshHandler.SendAsync", () => SendCoreAsync(request, cancellationToken),
+            cancellationToken, statusCode: response => (int)response.StatusCode, includeException: true);
+
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Uri uri = request.RequestUri ?? throw new InvalidOperationException("A request URI is required.");
         if (!uri.IsAbsoluteUri || uri.Scheme != options.BaseAddress.Scheme || uri.Host != options.BaseAddress.Host ||

@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MyApi.Persistence;
 using MyApi.Persistence.Seed;
 using MyApi.Application.Contracts.Auth;
+using Serilog.Core;
 
 namespace MyApi.IntegrationTests;
 
@@ -27,15 +28,18 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
     private readonly string? _sqlServer;
     private readonly SaveChangesInterceptor? _interceptor;
     private readonly IReadOnlyDictionary<string, string?>? _configuration;
+    private readonly ILogEventSink? _logSink;
     private bool _disposed;
     public string AdminEmail { get; } = $"admin-{Guid.NewGuid():N}@example.com";
     public string Password { get; } = $"Test-{Guid.NewGuid():N}-9!";
     public string ApiKey { get; } = Guid.NewGuid().ToString("N");
 
-    private PermissionApiFactory(SaveChangesInterceptor? interceptor, IReadOnlyDictionary<string, string?>? configuration)
+    private PermissionApiFactory(SaveChangesInterceptor? interceptor, IReadOnlyDictionary<string, string?>? configuration,
+        ILogEventSink? logSink)
     {
         _interceptor = interceptor;
         _configuration = configuration;
+        _logSink = logSink;
         string? configured = Environment.GetEnvironmentVariable("MYAPI_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(configured))
         {
@@ -51,9 +55,9 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
     }
 
     public static async Task<PermissionApiFactory> StartAsync(SaveChangesInterceptor? interceptor = null,
-        IReadOnlyDictionary<string, string?>? configuration = null)
+        IReadOnlyDictionary<string, string?>? configuration = null, ILogEventSink? logSink = null)
     {
-        var factory = new PermissionApiFactory(interceptor, configuration);
+        var factory = new PermissionApiFactory(interceptor, configuration, logSink);
         try
         {
             if (factory._sqlite is not null) await factory._sqlite.OpenAsync();
@@ -92,6 +96,7 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
                 // Rate-limit tests explicitly enable and configure the real middleware.
                 ["RateLimiting:Enabled"] = "false",
                 ["Serilog:MinimumLevel:Default"] = "Error",
+                ["Serilog:MinimumLevel:Override:MyApi"] = "Error",
                 ["Serilog:WriteTo:0:Name"] = "Console",
                 ["Serilog:WriteTo:1:Name"] = "Console"
             }));
@@ -99,6 +104,7 @@ internal sealed class PermissionApiFactory : WebApplicationFactory<Program>
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(_configuration));
         builder.ConfigureTestServices(services =>
         {
+            if (_logSink is not null) services.AddSingleton(_logSink);
             services.RemoveAll<ApplicationDbContext>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();

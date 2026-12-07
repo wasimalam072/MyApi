@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 
 namespace MyApi.Client;
 
@@ -22,7 +23,7 @@ public static class DependencyInjection
             var handlers = provider.GetRequiredService<IHttpMessageHandlerFactory>();
             return new MyApiClient(handlers.CreateHandler("MyApi.Transport"), factory.CreateClient("MyApi.Transport"),
                 provider.GetRequiredService<IOptions<MyApiClientOptions>>().Value,
-                provider.GetRequiredService<TimeProvider>());
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<MyApiClient>>());
         });
         return services;
     }

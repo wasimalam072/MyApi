@@ -1,4 +1,5 @@
 using MyApi.Presentation.RateLimiting;
+using MyApi.Presentation.Filters;
 
 namespace MyApi.Presentation.Extensions;
 
@@ -14,8 +15,11 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddControllers(options => options.Filters.Add(
-            new ProducesResponseTypeAttribute(typeof(ApiResponse<object>), StatusCodes.Status429TooManyRequests)));
+        services.AddControllers(options =>
+        {
+            options.Filters.Add<OperationLoggingFilter>();
+            options.Filters.Add(new ProducesResponseTypeAttribute(typeof(ApiResponse<object>), StatusCodes.Status429TooManyRequests));
+        });
 
         services.AddApiRateLimiting(configuration);
 
@@ -23,8 +27,7 @@ public static class ServiceCollectionExtensions
 
         services.AddApiValidation();
 
-        services.AddJwtAuthentication(
-            configuration);
+        services.AddJwtAuthentication();
 
         services.AddApplicationAuthorization();
 
@@ -92,100 +95,10 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    private static IServiceCollection AddJwtAuthentication(
-        this IServiceCollection services,
-        IConfiguration configuration)
+    private static IServiceCollection AddJwtAuthentication(this IServiceCollection services)
     {
-        IConfigurationSection jwtSection =
-            configuration.GetSection(
-                JwtSettings.SectionName);
-
-        services
-            .AddAuthentication(
-                JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(
-                options =>
-                {
-                    JwtSettings jwtSettings = jwtSection.Get<JwtSettings>()
-                        ?? throw new InvalidOperationException("JWT configuration was not found.");
-
-                    options.TokenValidationParameters =
-                        new TokenValidationParameters
-                        {
-                            ValidateIssuer = true,
-
-                            ValidIssuer =
-                                jwtSettings.Issuer,
-
-                            ValidateAudience = true,
-
-                            ValidAudience =
-                                jwtSettings.Audience,
-
-                            ValidateIssuerSigningKey =
-                                true,
-
-                            IssuerSigningKey =
-                                new SymmetricSecurityKey(
-                                    Encoding.UTF8.GetBytes(
-                                        jwtSettings.Key)),
-
-                            ValidateLifetime = true,
-                            RequireExpirationTime = true,
-                            RequireSignedTokens = true,
-                            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-
-                            ClockSkew =
-                                TimeSpan.Zero,
-
-                            NameClaimType =
-                                ClaimTypes.NameIdentifier,
-
-                            RoleClaimType =
-                                ClaimTypes.Role
-                        };
-
-                    options.Events =
-                        new JwtBearerEvents
-                        {
-                            OnTokenValidated = context => context.HttpContext.RequestServices
-                                .GetRequiredService<CurrentUserAuthorization>().RefreshAsync(context),
-
-                            OnChallenge =
-                                async context =>
-                                {
-                                    context.HandleResponse();
-                                    context.Response.Headers.WWWAuthenticate = context.AuthenticateFailure is null
-                                        ? "Bearer" : "Bearer error=\"invalid_token\"";
-
-                                    string traceId =
-                                        Activity.Current?.Id
-                                        ?? context.HttpContext
-                                            .TraceIdentifier;
-
-                                    ApiResponse<object> response =
-                                        ApiResponse<object>
-                                            .CreateFailure(
-                                                StatusCodes
-                                                    .Status401Unauthorized,
-                                                "Your authentication session is invalid or has expired. Please sign in again.",
-                                                ErrorCodes.Authentication
-                                                    .Unauthorized,
-                                                traceId);
-
-                                    context.Response.StatusCode =
-                                        response.StatusCode;
-
-                                    context.Response.ContentType =
-                                        "application/json";
-
-                                    await context.Response
-                                        .WriteAsJsonAsync(
-                                            response);
-                                }
-                        };
-                });
-
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptions>();
         return services;
     }
 

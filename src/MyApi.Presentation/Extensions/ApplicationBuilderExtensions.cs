@@ -9,13 +9,14 @@ public static class ApplicationBuilderExtensions
     /// Configures middleware used by the Web API.
     ///
     /// Middleware order is important:
-    /// exception handling comes first, followed by transport/security,
+    /// request logging wraps exception handling, followed by transport/security,
     /// rate limiting, API-key protection, authentication, and authorization.
     /// </summary>
     public static WebApplication UseApiPipeline(
         this WebApplication app)
     {
-        // Handles exceptions thrown by middleware and controllers.
+        // Keep correlation scopes active through exception handling and response writing.
+        app.UseMiddleware<RequestLoggingMiddleware>();
         app.UseExceptionHandler();
 
         if (!app.Environment.IsDevelopment())
@@ -26,28 +27,6 @@ public static class ApplicationBuilderExtensions
         }
 
         ConfigureSwagger(app);
-
-        app.UseSerilogRequestLogging(
-            options =>
-            {
-                options.MessageTemplate =
-                    "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
-
-                options.EnrichDiagnosticContext =
-                    (
-                        diagnosticContext,
-                        httpContext) =>
-                    {
-                        diagnosticContext.Set(
-                            "TraceId",
-                            Activity.Current?.Id
-                            ?? httpContext.TraceIdentifier);
-
-                        diagnosticContext.Set(
-                            "RequestHost",
-                            httpContext.Request.Host.Value);
-                    };
-            });
 
         app.UseHttpsRedirection();
 

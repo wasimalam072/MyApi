@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MyApi.Application.Common;
+using MyApi.Application.Common.Logging;
 using MyApi.Application.Contracts.Auth;
 
 namespace MyApi.Client;
@@ -14,6 +17,7 @@ public sealed class MyApiClient : IDisposable
     private readonly HttpClient _authentication;
     private readonly MyApiClientOptions _options;
     private readonly TimeProvider _clock;
+    private readonly ILogger<MyApiClient> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TokenSession? _session;
     private DateTimeOffset? _refreshRetryAtUtc;
@@ -23,7 +27,7 @@ public sealed class MyApiClient : IDisposable
 
     /// <summary>Owns the supplied transport and authentication client; factory handlers retain their pooled lifetime.</summary>
     public MyApiClient(HttpMessageHandler transport, HttpClient authentication, MyApiClientOptions options,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, ILogger<MyApiClient>? logger = null)
     {
         options.Validate();
         // Snapshot options so later changes cannot redirect a session's credentials.
@@ -34,7 +38,8 @@ public sealed class MyApiClient : IDisposable
         };
         _authentication = authentication;
         _clock = clock ?? TimeProvider.System;
-        Api = new HttpClient(new AutomaticTokenRefreshHandler(this, _options)
+        _logger = logger ?? NullLogger<MyApiClient>.Instance;
+        Api = new HttpClient(new AutomaticTokenRefreshHandler(this, _options, _logger)
         {
             InnerHandler = transport
         }) { BaseAddress = _options.BaseAddress };
@@ -42,10 +47,14 @@ public sealed class MyApiClient : IDisposable
 
     public Task<ApiResponse<RegisterResponse>> RegisterAsync(RegisterRequest request,
         CancellationToken cancellationToken = default) =>
-        PostAsync<RegisterResponse>("Register", request, cancellationToken);
+        OperationLog.RunApiAsync(_logger, "MyApiClient.RegisterAsync",
+            () => PostAsync<RegisterResponse>("Register", request, cancellationToken), cancellationToken, includeException: true);
 
-    public async Task<ApiResponse<LoginResponse>> LoginAsync(LoginRequest request,
-        CancellationToken cancellationToken = default)
+    public Task<ApiResponse<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default) =>
+        OperationLog.RunApiAsync(_logger, "MyApiClient.LoginAsync", () => LoginCoreAsync(request, cancellationToken),
+            cancellationToken, includeException: true);
+
+    private async Task<ApiResponse<LoginResponse>> LoginCoreAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -59,7 +68,11 @@ public sealed class MyApiClient : IDisposable
         finally { _gate.Release(); }
     }
 
-    public async Task LogoutAsync(CancellationToken cancellationToken = default)
+    public Task LogoutAsync(CancellationToken cancellationToken = default) =>
+        OperationLog.RunAsync(_logger, "MyApiClient.LogoutAsync", () => LogoutCoreAsync(cancellationToken),
+            cancellationToken, includeException: true);
+
+    private async Task LogoutCoreAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -89,7 +102,11 @@ public sealed class MyApiClient : IDisposable
         return await RefreshAsync(session, cancellationToken);
     }
 
-    internal async Task<TokenSession?> RefreshAsync(TokenSession rejected, CancellationToken cancellationToken)
+    internal Task<TokenSession?> RefreshAsync(TokenSession rejected, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync(_logger, "MyApiClient.RefreshAsync", () => RefreshCoreAsync(rejected, cancellationToken),
+            cancellationToken, statusCode: session => session is null ? 401 : 200);
+
+    private async Task<TokenSession?> RefreshCoreAsync(TokenSession rejected, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -129,6 +146,7 @@ public sealed class MyApiClient : IDisposable
                 // still usable. Suppress other waiting callers until Retry-After.
                 _refreshRetryAtUtc = _clock.GetUtcNow() +
                     (exception.RetryAfter is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.FromSeconds(1));
+                _logger.LogWarning("Token refresh rate limited; retry permitted at {RetryAtUtc}.", _refreshRetryAtUtc);
                 throw;
             }
             catch
@@ -136,13 +154,18 @@ public sealed class MyApiClient : IDisposable
                 // A timeout/cancellation can occur after the server consumes the token.
                 // Never automatically resubmit an ambiguously consumed credential.
                 Volatile.Write(ref _session, null);
+                _logger.LogWarning("Session cleared after an unsuccessful token renewal.");
                 throw;
             }
         }
         finally { _gate.Release(); }
     }
 
-    private async Task<ApiResponse<T>> PostAsync<T>(string action, object body, CancellationToken cancellationToken)
+    private Task<ApiResponse<T>> PostAsync<T>(string action, object body, CancellationToken cancellationToken) =>
+        OperationLog.RunApiAsync(_logger, $"MyApiClient.Post{action}Async",
+            () => PostCoreAsync<T>(action, body, cancellationToken), cancellationToken, LogLevel.Debug);
+
+    private async Task<ApiResponse<T>> PostCoreAsync<T>(string action, object body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_options.BaseAddress, $"api/v1/auth/{action}"))
         {
