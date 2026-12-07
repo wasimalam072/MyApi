@@ -9,12 +9,15 @@ The root folders and files have these responsibilities:
 | Folder or file | Purpose |
 | --- | --- |
 | `.vscode/` | VS Code configuration. `launch.json` defines HTTP/HTTPS debugging and opening Swagger; `tasks.json` defines build/run commands; `extensions.json` recommends C# Dev Kit. |
+| `.config/` | Local .NET tool manifest, pinning the EF Core CLI version used for migration commands. |
 | `docs/` | Guides for the project structure, authentication, roles, permissions, rate limiting, and logging. |
 | `src/` | The six source-code projects described below. |
 | `tests/` | Unit and integration test projects. |
+| `scripts/` | Development automation, including the .NET launcher that opens Swagger in Chrome after `make run` starts the API. |
 | `.gitignore` | Defines generated and local files that Git should exclude. |
 | `Directory.Build.props` | Build settings shared by the projects: .NET 10, nullable-reference checking, and implicit imports. |
 | `MyApi.sln` | Groups projects for opening, building, and testing together. |
+| `Makefile` | Automates building, running, creating migrations, updating the database, restoring tools/packages, and running tests. |
 | `README.md` | Project overview, setup instructions, and build, run, test, and migration commands. |
 
 **`MyApi.Domain` defines the core application data and rules.** It contains concepts used throughout the application and has no references to the other solution projects or ASP.NET Core/EF Core packages.
