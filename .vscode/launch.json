@@ -2,13 +2,6 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Attach to API (make debug)",
-      "type": "coreclr",
-      "request": "attach",
-      "processId": "${command:pickProcess}",
-      "justMyCode": true
-    },
-    {
       "name": "API + Swagger (HTTPS)",
       "type": "coreclr",
       "request": "launch",
@@ -17,6 +10,7 @@
       "args": [],
       "cwd": "${workspaceFolder}/src/MyApi.Presentation",
       "stopAtEntry": false,
+      "justMyCode": true,
       "console": "internalConsole",
       "launchSettingsFilePath": "${workspaceFolder}/src/MyApi.Presentation/Properties/launchSettings.json",
       "launchSettingsProfile": "https",
@@ -35,6 +29,7 @@
       "args": [],
       "cwd": "${workspaceFolder}/src/MyApi.Presentation",
       "stopAtEntry": false,
+      "justMyCode": true,
       "console": "internalConsole",
       "launchSettingsFilePath": "${workspaceFolder}/src/MyApi.Presentation/Properties/launchSettings.json",
       "launchSettingsProfile": "http",
@@ -43,6 +38,13 @@
         "pattern": "\\bNow listening on:\\s+(http://\\S+)",
         "uriFormat": "%s/swagger"
       }
+    },
+    {
+      "name": "Attach to API (make debug)",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}",
+      "justMyCode": true
     }
   ]
 }

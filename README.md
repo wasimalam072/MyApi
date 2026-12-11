@@ -81,6 +81,8 @@ The existing `ApiResponse<T>` JSON envelope and numeric status codes remain in A
 
 The root [Makefile](Makefile) automates the common commands:
 
+For **build, run, and breakpoint debugging together**, select **API + Swagger (HTTPS)** in VS Code's **Run and Debug** panel and press **F5**. This runs `make build CONFIGURATION=Debug`, starts the API under the debugger, and opens Swagger when ready. See [Run and debug with Swagger](#run-and-debug-with-swagger) below.
+
 ```sh
 make build
 make run
@@ -160,15 +162,22 @@ The integration suite uses an isolated SQLite database with its own configuratio
 
 ## Run and debug with Swagger
 
-To start from Make, run `make debug` (or `make run-debug`). It forces `CONFIGURATION=Debug` and supports the same profile, URL, browser, and environment options as `make run`. In VS Code's **Run and Debug**, select **Attach to API (make debug)**, press **F5**, and choose the process matching the printed **API process ID** (`MyApi.Presentation.dll`). Set breakpoints and send requests through Swagger. Make runs the API; attaching VS Code activates breakpoint debugging. Stop the API with Ctrl+C in its terminal after detaching. To debug startup code, use one of the launch configurations below, which starts the API with the debugger already attached.
+Open `MyApi` in VS Code with GNU Make, the .NET 10 SDK, and the recommended C# Dev Kit extension installed.
 
-If debugging fails with **address already in use** on port `5094` or `7142`, an API instance may already be running from Make. Stop the failed debug session, select **Attach to API (make debug)**, and attach to the existing API process ID. The **API + Swagger** configurations launch a new process, so stop the Make command with Ctrl+C before using either of them. Both HTTP and HTTPS profiles use port `5094`; the HTTPS profile also uses `7142`.
+1. Stop any API already running from `make run` or `make debug` with **Ctrl+C** in its terminal. Stop an existing VS Code debug session with **Shift+F5**.
+2. Set a breakpoint in the controller or service you want to inspect.
+3. In **Run and Debug**, select **API + Swagger (HTTPS)** (the first configuration), then press **F5**.
+4. When Swagger opens at `https://localhost:7142/swagger`, execute a request that reaches your breakpoint. VS Code pauses there so you can inspect variables and step through the code.
 
-Open `MyApi` in VS Code and install the recommended C# Dev Kit extension. In **Run and Debug**, select **API + Swagger (HTTPS)** and press **F5**. VS Code builds the host and its dependencies, starts the API, and opens `https://localhost:7142/swagger` when the server is ready. Use **Ctrl+F5** to run without debugging.
+F5 runs `make build CONFIGURATION=Debug`, then launches one API process with the debugger attached from startup. Swagger opens automatically when that process reports readiness. There is no separate `make run` command or process selection for this workflow. **Shift+F5** stops the launched API; **Ctrl+F5** runs without breakpoint debugging.
 
 **API + Swagger (HTTP)** opens `http://localhost:5094/swagger`. Swagger is served by the API process. The HTTPS profile needs a trusted development certificate; run `dotnet dev-certs https --trust` if needed. Stop one profile before starting the other because they share the HTTP port.
 
-Use **Terminal → Run Build Task** to build the API, or **Terminal → Run Task → run API (HTTPS)** / **run API (HTTP)** to run it in the terminal. For terminal tasks, open the Swagger URL above manually. The build task restores packages automatically and builds the Debug configuration used by both debugger profiles.
+If debugging fails with **address already in use** on port `5094` or `7142`, stop the previous API instance before pressing F5 again. Both profiles use port `5094`; the HTTPS profile also uses `7142`.
+
+For the optional terminal-and-attach workflow, run `make debug` (or `make run-debug`). It forces `CONFIGURATION=Debug` and supports the same profile, URL, browser, and environment options as `make run`. Select **Attach to API (make debug)** in VS Code, press **F5**, and choose the printed **API process ID** (`MyApi.Presentation.dll`). Stop the API with Ctrl+C in its terminal after detaching.
+
+Use **Terminal → Run Build Task** to build the solution, or **Terminal → Run Task → run API (HTTPS)** / **run API (HTTP)** to run it in the terminal. For terminal tasks, open the Swagger URL above manually. The build task restores packages automatically and builds the Debug configuration used by both debugger profiles.
 
 Launch profiles enable `Microsoft.Hosting.Lifetime` information logs so the debugger can detect readiness despite the broader Microsoft log filters. In Visual Studio, select `MyApi.Presentation` as the startup project and choose its `https` or `http` profile; both open Swagger.
 

@@ -4,14 +4,10 @@
     {
       "label": "build API",
       "type": "process",
-      "command": "dotnet",
+      "command": "make",
       "args": [
         "build",
-        "${workspaceFolder}/src/MyApi.Presentation/MyApi.Presentation.csproj",
-        "--configuration",
-        "Debug",
-        "/property:GenerateFullPaths=true",
-        "/consoleloggerparameters:NoSummary"
+        "CONFIGURATION=Debug"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
