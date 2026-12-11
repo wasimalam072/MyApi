@@ -22,6 +22,7 @@ EF_ARGS = --project "$(PERSISTENCE_PROJECT)" --startup-project "$(STARTUP_PROJEC
 .PHONY: help build run debug run-debug add-migration add-migrations update restore tools test check-migration
 
 help:
+	@echo "VS Code F5: API + Swagger (HTTPS)    Build, run, and debug together; open Swagger when ready."
 	@echo "make build                          Build the solution; restore NuGet packages automatically."
 	@echo "make run                            Build, run HTTPS, and open Swagger in Chrome when ready."
 	@echo "make run PROFILE=http               Run HTTP and open Swagger in Chrome when ready."
@@ -43,7 +44,9 @@ build:
 run: build
 	$(DOTNET) run --file scripts/RunWithSwagger.cs --no-launch-profile -- "$(DOTNET)" "$(STARTUP_PROJECT)" "$(CONFIGURATION)" "$(PROFILE)" "$(APP_ENVIRONMENT)" "$(OPEN_BROWSER)" "$(CHROME_PATH)" "$(URLS)"
 
-# Make starts the API; VS Code supplies the breakpoint debugger.
+# For build + run + breakpoint debugging in one action, select
+# 'API + Swagger (HTTPS)' in VS Code and press F5 (uses make build).
+# This terminal workflow starts the API for a separate debugger attach.
 # Pass Debug explicitly so even CONFIGURATION=Release cannot override it.
 debug:
 	@echo "In VS Code, select 'Attach to API (make debug)', press F5, and choose the API process ID printed below."
